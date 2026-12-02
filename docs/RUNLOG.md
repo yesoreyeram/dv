@@ -417,3 +417,18 @@ Each automated run appends an entry: date/time (UTC), plan, what shipped, PR lin
     - whole-value walks are charged by expanded size;
     - a plugin panic in a query worker becomes `500 query_failed`.
   - Evidence: `go test -race` and Go BDD all ok; golangci-lint v2.15.0: 0 issues; 20 s fuzz run clean.
+
+## 2026-12-02 ~20:15–21:10 UTC — owner request: build frontend components on UI SDK (PR from `feat/ui-sdk-migration`)
+- Request (live, from the owner): use https://ui-sdk.dev for every frontend component, document it, and migrate the existing components.
+- Research: UI SDK (Vercel Labs, Apache-2.0, `@ui-sdk/react` + `@ui-sdk/core` 0.1.0-beta.23) is a headless behaviour library with 55 React components, docs shipped in the package, an agent skill and test helpers. Under a strict CSP it needs `<meta property="csp-nonce">` without a nonce, so it uses constructed style sheets. Findings are in ADR-0009 and `docs/frontend/COMPONENTS.md`.
+- Requirements first (e1abcc3): NFR-MAINT-010 AC1–AC6, FR-008 AC1/AC2 (Escape clears the search first; no Home/End in the palette list), FR-018 AC8 (percent `aria-valuenow`, 2 %/10 % steps, Enter/Home collapse the editor), ADR-0009, scenarios in `workspace.feature`, `explore.feature` and `csp.feature`.
+- Shipped:
+  - Wrappers in `web/src/components/ui/`: button, dialog, command, field, input/textarea, select, checkbox, switch, segmented-control, tabs, popover, resizable.
+  - Removed: the hand-rolled modal and splitter, and `@radix-ui/react-slot`.
+  - ESLint fails on hand-written widget roles and on `@ui-sdk/react` imports outside the wrappers.
+  - Vitest setup has UI SDK's jsdom stubs and `__UI_SDK_STRICT__`.
+  - Docs: `AGENTS.md`/`CLAUDE.md`; vendored skill in `.claude/skills/ui-sdk/`; CONTRIBUTING, README.
+- Also cherry-picked the audit fix from #37 (`cross-spawn`/`minimatch` advisories).
+- Evidence: Vitest 333/333 (coverage 96.9 % lines); UI BDD 77/77 in Chromium, including axe, CSP and the new scenarios; ESLint, tsc and Prettier clean; both `pnpm audit` gates clean; initial JS 227 KB gzip (was 132 KB; budget 250 KB).
+- Not done: Tooltip, Toast and Menu have no current use site that is a hand-rolled widget (B-106). Bundle growth should be won back with route-level splitting (B-106).
+- Depends on nothing unmerged; it carries the same lockfile fix as #37, so whichever merges second may need `main` merged in.

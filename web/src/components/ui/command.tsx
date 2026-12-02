@@ -83,7 +83,7 @@ export function CommandEmpty({
 }: WithClass<ComponentProps<typeof CommandEmptyPrimitive>>) {
   return (
     <CommandEmptyPrimitive
-      className={cn("px-4 py-8 text-center text-sm text-muted-foreground", className)}
+      className={cn("px-4 py-8 text-center text-sm text-muted-foreground empty:hidden", className)}
       {...props}
     />
   );

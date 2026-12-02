@@ -62,6 +62,11 @@ workflow; install it locally (`mise use -g actionlint`, `brew install actionlint
 - TypeScript: `strict` plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`;
   no `any`; no `dangerouslySetInnerHTML`; user-facing copy goes through `t()` in
   `web/src/i18n/messages.ts`.
+- Frontend components: build every interactive component on UI SDK
+  (https://ui-sdk.dev) through the wrappers in `web/src/components/ui/`; read the docs
+  shipped in `web/node_modules/@ui-sdk/react/docs/` (start at `llms.txt`) and follow
+  [AGENTS.md](AGENTS.md) and [docs/frontend/COMPONENTS.md](docs/frontend/COMPONENTS.md)
+  (NFR-MAINT-010, ADR-0009). ESLint rejects hand-written ARIA widget roles.
 - Accessibility: WCAG 2.2 AA; axe scans must report no serious/critical violations.
 - Security: never log or return secrets; parameterized SQL only; outbound HTTP via the
   SSRF-guarded client; file access via `os.Root`.
