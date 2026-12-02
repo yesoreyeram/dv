@@ -98,3 +98,5 @@ Status: `Todo`, `In progress`, `In review` (PR open), `Done` (merged), `Blocked`
 | B-101 | Explore structured HTTP editor: parameter and header tables, pagination form, selector preview with the first page | M5 | FR-040, FR-018 | Todo |
 | B-102 | Upstream retries (`Retry-After` ≤ 5 s, idempotent GET), per-instance circuit breaker | M5 | NFR-AVAIL-005 | Todo |
 | B-103 | Non-JSON API responses (CSV/NDJSON/XML) by explicit `format`, reusing format plugins | M5 | FR-040 AC5, FR-060 | Todo |
+| B-105 | UI SDK foundation and migration (owner request 2026-12-02): install `@ui-sdk/react`/`@ui-sdk/core`, CSP-safe styles, ESLint guard on hand-written widget roles, AGENTS.md/CLAUDE.md + vendored skill, ADR-0009; migrate Button, modal dialogs, command palette, shortcuts switch, Explore splitter and frame tabs | M1 | NFR-MAINT-010, FR-008 AC1, FR-018 AC8 | In review (PR from `feat/ui-sdk-migration`) |
+| B-106 | UI SDK migration, forms: Explore Field/Input/Textarea/Select/Checkbox, view picker (Segmented Control), query history (Popover), theme/sidebar toggles with Tooltip, toasts (B-084) | M1 | NFR-MAINT-010 | Todo |

@@ -37,7 +37,11 @@ Feature: Content Security Policy in the browser
     And I focus the splitter
     And I press "ArrowRight"
     And I drag the splitter 40 pixels to the right
+    And I press "?"
+    And I switch off "Single-key shortcuts"
+    And I press "Escape"
     Then no Content Security Policy violations were reported
+    And UI SDK styles were added without a style element
 
   Scenario: Injected inline script is blocked and reported
     Given I am recording Content Security Policy violations

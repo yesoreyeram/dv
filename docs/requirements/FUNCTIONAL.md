@@ -162,8 +162,9 @@ One keyboard-first surface reaches every page and frequent action. Market baseli
 command palettes of Grafana (Ctrl/⌘+K), Linear, GitHub and VS Code, and Grafana's `g h` /
 `g e` navigation sequences.
 - AC1: Ctrl/⌘+K anywhere (also inside form fields), `/` outside editable fields, or the
-  top-bar "Search or jump to…" button opens the palette; the same chord or Escape closes
-  it. Focus returns to the element that had it before the palette opened.
+  top-bar "Search or jump to…" button opens the palette; the same chord closes it, and
+  Escape clears a typed search first, then closes it (UI SDK Command in a Dialog,
+  NFR-MAINT-010). Focus returns to the element that had it before the palette opened.
 - AC2: the palette is a modal dialog (`role="dialog"`, `aria-modal`, labelled) with a
   search field following the WAI-ARIA combobox pattern (`role="combobox"`,
   `aria-controls`, `aria-activedescendant`) over a grouped `listbox`. ↑/↓ move the active
@@ -546,14 +547,15 @@ screen, and keep the query in the URL so a view can be bookmarked and shared.
   other than the one in the address bar), while the URL updates made by running a query keep
   the form as typed.
 - AC8 (resizable workspace): when the page area is at least 768 px wide the query editor and the result sit
-  side by side, divided by a splitter following the WAI-ARIA window-splitter pattern
-  (`role="separator"`, focusable, `aria-valuenow/min/max` in CSS px, `aria-controls` the
-  editor). Dragging it, or ←/→ (16 px steps), Home and End while it has focus, resizes the
-  editor between 280 and 640 px; Enter or a double click restores the default 360 px. The
-  width persists per browser (`dv.explore.split`); a stored value that is not a finite
-  number is ignored and one outside the range is clamped. The result always keeps at least
-  320 px, whatever width is stored. In a narrower page area the panes stack and
-  the splitter is not shown.
+  side by side in a UI SDK `Resizable` group (NFR-MAINT-010) whose handle follows the
+  WAI-ARIA window-splitter pattern (`role="separator"`, focusable, named "Resize query
+  editor", `aria-controls` the editor, `aria-valuenow` the editor's share of the row in
+  percent). Dragging it, or ←/→ (2 % steps, Shift for 10 %), Home and End while it has
+  focus, resizes the editor between 280 and 640 px; the result always keeps at least 320 px.
+  Enter or a double click collapses the editor and restores it. The editor starts at
+  360 px. The width in px persists per browser (`dv.explore.split`) when a resize ends; a
+  stored value that is not a finite number is ignored and one outside the range is clamped.
+  In a narrower page area the panes stack and the handle is not shown.
 - AC9 (query history, B-064): each run records its data source, path, format, row limit
   and JSON options (the same fields as the URL, AC6; never results) at the head of a
   per-browser list (`dv.explore.history`), newest first, without duplicates, capped at 20

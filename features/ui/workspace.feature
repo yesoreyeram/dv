@@ -41,6 +41,18 @@ Feature: Workspace frame, command palette and keyboard shortcuts
     When I press "Tab"
     Then the command palette search field has focus
 
+  @NFR-MAINT-010
+  Scenario: Escape clears a typed search before it closes the palette
+    Given I open the app at "/"
+    When I press "Control+k"
+    And I type "data" in the command palette
+    And I press "Escape"
+    Then the command palette is open
+    And the command palette search field is empty
+    When I press "Escape"
+    Then the command palette is closed
+    And the focused element is the button "Search or jump to"
+
   Scenario: A search without matches says so
     Given I open the app at "/"
     When I press "Control+k"
