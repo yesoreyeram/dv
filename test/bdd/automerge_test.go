@@ -86,6 +86,19 @@ func initializeAutomergeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^the check run "([^"]*)" concluded "([^"]*)"$`, func(n, c string) { setCheck(n, "completed", c) })
 	sc.Step(`^the check run "([^"]*)" is still "([^"]*)"$`, func(n, s string) { setCheck(n, s, "") })
 	sc.Step(`^there are no check runs on the commit$`, func() { w.checks = nil })
+	sc.Step(`^the check run "([^"]*)" is reported "([^"]*)" with conclusion "([^"]*)" and (a|no) completion time$`,
+		func(name, status, conclusion, completion string) {
+			setCheck(name, status, conclusion)
+			at := ""
+			if completion == "a" {
+				at = "2026-11-23T06:59:40Z"
+			}
+			for i := range w.checks {
+				if w.checks[i].Name == name {
+					w.checks[i].CompletedAt = at
+				}
+			}
+		})
 
 	sc.Step(`^the merge bot decides$`, func() {
 		w.decision = automerge.Decide(w.policy, w.run, w.pr, w.checks)

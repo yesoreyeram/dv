@@ -64,3 +64,23 @@ Feature: One toolchain, declared once and on supported lines (NFR-MAINT-007, NFR
     And in "deploy/Dockerfile" the text 'FROM node:{docker.node}-alpine' is replaced with 'FROM node:{docker.node+2}-alpine'
     When the toolchain check runs
     Then the toolchain check passes
+
+  # NFR-MAINT-008 AC3: TypeScript majors wait for typescript-eslint (B-085, Dependabot #26).
+  Scenario Outline: TypeScript and typescript-eslint stay in step across workspaces and majors are held back
+    Given a copy of the repository's toolchain declarations
+    And in "<file>" the text '<from>' is replaced with '<to>'
+    When the toolchain check runs
+    Then the toolchain check fails
+    And the toolchain check output mentions "<message>"
+
+    Examples:
+      | file                   | from                                       | to                           | message                              |
+      | e2e/package.json       | "typescript": "{typescript}"               | "typescript": "0.0.1"        | typescript (e2e/package.json)        |
+      | e2e/package.json       | "typescript-eslint": "{typescript-eslint}" | "typescript-eslint": "0.0.1" | typescript-eslint (e2e/package.json) |
+      | .github/dependabot.yml | dependency-name: "typescript"              | dependency-name: "other"     | must ignore typescript semver-major  |
+
+  Scenario: The repository holds back TypeScript majors in Dependabot
+    Given a copy of the repository's toolchain declarations
+    When the toolchain check runs
+    Then the toolchain check passes
+    And the toolchain check output mentions "typescript {typescript} (majors held for typescript-eslint)"

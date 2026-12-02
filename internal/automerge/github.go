@@ -179,9 +179,10 @@ func (r *Runner) checkRuns(ctx context.Context, sha string) ([]CheckRun, error) 
 		var g struct {
 			Total     int `json:"total_count"`
 			CheckRuns []struct {
-				Name       string `json:"name"`
-				Status     string `json:"status"`
-				Conclusion string `json:"conclusion"`
+				Name        string `json:"name"`
+				Status      string `json:"status"`
+				Conclusion  string `json:"conclusion"`
+				CompletedAt string `json:"completed_at"`
 			} `json:"check_runs"`
 		}
 		q := url.Values{"per_page": {"100"}, "page": {fmt.Sprint(page)}, "filter": {"latest"}}
@@ -190,7 +191,7 @@ func (r *Runner) checkRuns(ctx context.Context, sha string) ([]CheckRun, error) 
 			return nil, err
 		}
 		for _, c := range g.CheckRuns {
-			all = append(all, CheckRun{Name: c.Name, Status: c.Status, Conclusion: c.Conclusion})
+			all = append(all, CheckRun{Name: c.Name, Status: c.Status, Conclusion: c.Conclusion, CompletedAt: c.CompletedAt})
 		}
 		if len(g.CheckRuns) == 0 || len(all) >= g.Total {
 			return all, nil

@@ -32,7 +32,7 @@ list it here. Remove an entry once the parent's own range includes a fixed versi
 
 | Advisory | Package | Scope | Override | Added | Review by |
 | --- | --- | --- | --- | --- | --- |
-| [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) | `minimatch` <11.0.1 (via `@typescript-eslint/typescript-estree` 8.72.1, `^10.2.2`) | dev only (ESLint) | `@typescript-eslint/typescript-estree>minimatch` → `11.0.3` | 2026-11-07 | next `typescript-eslint` minor |
+| _none_ | | | | | |
 
 Ignored advisories (`auditConfig.ignoreGhsas`): none.
 

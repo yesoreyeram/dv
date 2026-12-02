@@ -48,3 +48,13 @@ PRs. Go minor/major and Node major bumps stay manual migrations.
 - A compromised dependency release that passes all CI checks could merge; the `hold` label,
   grouping and weekly cadence bound the exposure (threat model F-09).
 - The workflow is only active once this file is on `main`.
+
+## Amendment 2026-12-02: stale check-run status (NFR-MAINT-006 AC7, B-086)
+
+On #30 GitHub returned a check run with `status: in_progress` but with a `conclusion`
+and a `completed_at` already set; the bot skipped a green PR until CI was re-run. The
+bot now treats a run as finished when it is `completed`, or when both `conclusion` and
+`completed_at` are present, and judges it by its conclusion. Retrying the whole decision
+after a delay was rejected: it adds a sleep to every skip, and the next `workflow_run`
+event would see the same stale data. Requiring *both* fields keeps a run that has only
+one of them pending, so a half-written status cannot merge anything.

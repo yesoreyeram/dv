@@ -43,9 +43,18 @@ type PullRequest struct {
 
 // CheckRun is one check on the head commit.
 type CheckRun struct {
-	Name       string
-	Status     string // "queued", "in_progress", "completed"
-	Conclusion string // set when Status is "completed"
+	Name        string
+	Status      string // "queued", "in_progress", "completed"
+	Conclusion  string // set when the run finished
+	CompletedAt string // RFC 3339 time GitHub recorded the run finishing; empty while it runs
+}
+
+// Finished reports whether the run is over (NFR-MAINT-006 AC7). GitHub can keep a
+// finished run's status at "in_progress" (seen on #30), so a run that already carries
+// both a conclusion and a completion time counts as finished too; a run with only one
+// of the two is still pending.
+func (c CheckRun) Finished() bool {
+	return c.Status == "completed" || (c.Conclusion != "" && c.CompletedAt != "")
 }
 
 // Decision is the outcome of [Decide].
@@ -93,7 +102,7 @@ func Decide(p Policy, run Run, pr PullRequest, checks []CheckRun) Decision {
 		return skip("no check runs on %s", pr.HeadSHA)
 	}
 	for _, c := range checks {
-		if c.Status != "completed" {
+		if !c.Finished() {
 			return skip("check run %q is %s", c.Name, c.Status)
 		}
 		switch c.Conclusion {
