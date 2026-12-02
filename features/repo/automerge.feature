@@ -49,3 +49,25 @@ Feature: Merge a pull request automatically once CI is green (NFR-MAINT-006)
     Given GitHub has not computed mergeability yet
     When the merge bot decides
     Then the pull request is merged
+
+  # NFR-MAINT-006 AC7: GitHub sometimes keeps a finished check run's status at
+  # "in_progress" although it already has a conclusion and a completion time (#30).
+  Scenario: A finished check run that GitHub still reports as in progress does not block the merge
+    Given the check run "actionlint" is reported "in_progress" with conclusion "success" and a completion time
+    When the merge bot decides
+    Then the pull request is merged
+    And the merge is pinned to commit "abc123"
+
+  Scenario Outline: A stale or unfinished check run is judged safely
+    Given the check run "actionlint" is reported "<status>" with conclusion "<conclusion>" and <completion>
+    When the merge bot decides
+    Then the pull request is not merged
+    And the reason mentions "<reason>"
+
+    Examples:
+      | status      | conclusion | completion        | reason              |
+      | in_progress | failure    | a completion time | concluded "failure" |
+      | queued      | cancelled  | a completion time | concluded           |
+      | in_progress | success    | no completion time | is in_progress     |
+      | in_progress |            | a completion time | is in_progress      |
+      | queued      |            | no completion time | is queued          |
