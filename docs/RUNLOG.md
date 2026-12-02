@@ -418,6 +418,19 @@ Each automated run appends an entry: date/time (UTC), plan, what shipped, PR lin
     - a plugin panic in a query worker becomes `500 query_failed`.
   - Evidence: `go test -race` and Go BDD all ok; golangci-lint v2.15.0: 0 issues; 20 s fuzz run clean.
 
+## 2026-12-02 ~20:00 UTC — repo hygiene: stale check runs in the merge bot (B-086) and TypeScript 7 held back (B-085) (PR from `fix/automerge-stale-checks-ts-pin`)
+- Triage: no open issues. The only open PR was Dependabot #26 (TypeScript 7.0.2): `e2e lint` red because typescript-eslint 8.74.0 (latest) still declares `typescript <6.1.0` and refuses TS 7; Dependabot also commented that the `javascript` label was missing. No run logged between 2026-11-25 and today.
+- Plan: clear the M0 blockers before new feature work, since #26 stays red until the ignore lands and the merge bot can stall green PRs.
+- Research: `docs/research/REPO_AUTOMATION.md` covers GitHub check-run states (stale reads; the `stale` conclusion after 14 days), how native auto-merge, Mergify and Kodiak rely on later events, and the TS 7 / typescript-eslint status.
+- Requirements first (52cad8b): NFR-MAINT-006 AC7, NFR-MAINT-008 AC3/AC4, ADR-0007 amendment, threat model F-09 row, scenarios in `automerge.feature` and `toolchain.feature`, backlog B-104 (TS 7 migration, blocked upstream).
+- Shipped:
+  - `automerge`: `CheckRun.Finished()` treats a run as finished when `completed`, or when it has both `conclusion` and `completed_at` (and is then judged by that conclusion); `completed_at` is read from the API.
+  - Dependabot ignores the `typescript` semver-major; `scripts/check-toolchain.sh` fails if `web`/`e2e` TypeScript or typescript-eslint pins diverge or the ignore is removed.
+  - Created the missing `javascript` and `ci` labels in the repository (NFR-MAINT-008 AC4).
+- Evidence: `go test -race ./...` all ok (Go 1.25.1 locally with a temp modfile; proxy.golang.org is blocked here, modules fetched direct from GitHub); repo BDD 96/96 scenarios, 462 steps; golangci-lint 2.5.0 (local) only flags gofmt (fixed) and a pre-existing nolintlint difference from the CI 2.15.0 version; ESLint clean; Vitest 337/337; `pnpm audit --prod` clean; mutation checks confirm the new scenarios fail without the change; `dv-automerge` against a fake GitHub that replays #30 skips on main and merges on this branch.
+- Next: after merge, Dependabot should close #26 on its next run (if not, the owner can close it). Then B-088 connector catalogue, B-089 OAuth2.
+- 2026-12-02 ~20:55 UTC follow-up: CI's `Web` job failed on this PR's head (caf034a). The cause was `pnpm audit --audit-level moderate`: new advisories on dev-only tooling deps, unrelated to the diff and failing every PR. They were `cross-spawn` <7.1.0 (critical, via eslint) and `minimatch` 11.0.0–11.0.7 (GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75, via typescript-eslint). The old scoped override pinned `minimatch` to the now-vulnerable 11.0.3; `typescript-estree` 8.74.0 already allows `^11.0.1`, so the override is removed as SECURITY.md says, and the lockfile resolves `minimatch` 11.0.10 and `cross-spawn` 7.1.2. Both `pnpm audit` gates are clean; ESLint (web and e2e), tsc and Vitest 337/337 pass.
+
 ## 2026-12-02 ~20:15–21:10 UTC — owner request: build frontend components on UI SDK (PR from `feat/ui-sdk-migration`)
 - Request (live, from the owner): use https://ui-sdk.dev for every frontend component, document it, and migrate the existing components.
 - Research: UI SDK (Vercel Labs, Apache-2.0, `@ui-sdk/react` + `@ui-sdk/core` 0.1.0-beta.23) is a headless behaviour library with 55 React components, docs shipped in the package, an agent skill and test helpers. Under a strict CSP it needs `<meta property="csp-nonce">` without a nonce, so it uses constructed style sheets. Findings are in ADR-0009 and `docs/frontend/COMPONENTS.md`.
@@ -431,4 +444,4 @@ Each automated run appends an entry: date/time (UTC), plan, what shipped, PR lin
 - Also cherry-picked the audit fix from #37 (`cross-spawn`/`minimatch` advisories).
 - Evidence: Vitest 333/333 (coverage 96.9 % lines); UI BDD 77/77 in Chromium, including axe, CSP and the new scenarios; ESLint, tsc and Prettier clean; both `pnpm audit` gates clean; initial JS 227 KB gzip (was 132 KB; budget 250 KB).
 - Not done: Tooltip, Toast and Menu have no current use site that is a hand-rolled widget (B-106). Bundle growth should be won back with route-level splitting (B-106).
-- Depends on nothing unmerged; it carries the same lockfile fix as #37, so whichever merges second may need `main` merged in.
+- #37 merged at 20:57 UTC; `main` was merged into this branch (only RUNLOG and BACKLOG conflicted; both sides' entries were kept).

@@ -42,6 +42,25 @@ while IFS= read -r l; do
     { echo "toolchain mismatch: govulncheck must print the scanned Go version (-show version): ${l#"${l%%[![:space:]]*}"}"; fail=1; }
 done < <(grep -hE 'govulncheck@' .github/workflows/*.yml | grep -vE '^[[:space:]]*#')
 
+# NFR-MAINT-008 AC3: one TypeScript and one typescript-eslint across the workspaces, and
+# TypeScript majors held back in Dependabot until typescript-eslint supports them (B-085).
+pkgpin() { sed -nE "s/^[[:space:]]*\"$1\": \"([^\"]+)\".*/\1/p" "$2" | head -n1; }
+ts_web=$(pkgpin typescript web/package.json)
+for dep in typescript typescript-eslint; do
+  want=$(pkgpin "$dep" web/package.json)
+  got=$(pkgpin "$dep" e2e/package.json)
+  if [[ -z "$want" || "$want" != "$got" ]]; then
+    echo "toolchain mismatch: $dep (e2e/package.json): web/package.json=${want:-none} e2e/package.json=${got:-none}"; fail=1
+  fi
+done
+if ! awk '
+  /dependency-name:[[:space:]]*"?typescript"?[[:space:]]*$/ { ts = 1; next }
+  ts && /dependency-name:/ { ts = 0 }
+  ts && /update-types:.*version-update:semver-major/ { found = 1 }
+  END { exit !found }' .github/dependabot.yml; then
+  echo "toolchain mismatch: .github/dependabot.yml must ignore typescript semver-major until typescript-eslint supports it (B-104)"; fail=1
+fi
+
 if (( ${node_mise%%.*} % 2 != 0 )); then echo "node ${node_mise} is not an LTS (even) major"; fail=1; fi
-if (( fail == 0 )); then echo "toolchain pins consistent: go ${go_mise}, node ${node_mise}, pnpm ${pnpm_mise}, golangci-lint ${lint_mise}"; fi
+if (( fail == 0 )); then echo "toolchain pins consistent: go ${go_mise}, node ${node_mise}, pnpm ${pnpm_mise}, golangci-lint ${lint_mise}, typescript ${ts_web} (majors held for typescript-eslint)"; fi
 exit "$fail"

@@ -22,6 +22,9 @@ var toolchainFiles = []string{
 	"package.json",
 	"deploy/Dockerfile",
 	".github/workflows/ci.yml",
+	".github/dependabot.yml",
+	"web/package.json",
+	"e2e/package.json",
 	"scripts/check-toolchain.sh",
 }
 
@@ -190,6 +193,19 @@ func (w *toolchainWorld) pins() (map[string]string, error) {
 	vars["node.major+1"] = strconv.Itoa(major + 1)
 	vars["node.major+2"] = strconv.Itoa(major + 2)
 	vars["node.major-2"] = strconv.Itoa(major - 2)
+
+	// {typescript} and {typescript-eslint} come from web/package.json (NFR-MAINT-008 AC3).
+	pkg, err := os.ReadFile(filepath.Join(w.dir, "web", "package.json"))
+	if err != nil {
+		return nil, err
+	}
+	for _, dep := range []string{"typescript", "typescript-eslint"} {
+		m := regexp.MustCompile(`"` + regexp.QuoteMeta(dep) + `": "([^"]+)"`).FindSubmatch(pkg)
+		if m == nil {
+			return nil, fmt.Errorf("web/package.json has no %s pin", dep)
+		}
+		vars[dep] = string(m[1])
+	}
 
 	// Builder images are read from the Dockerfile itself: Dependabot may move them ahead
 	// of the pins (NFR-MAINT-007 AC2).

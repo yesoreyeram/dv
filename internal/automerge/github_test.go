@@ -294,3 +294,32 @@ func TestParseEvent(t *testing.T) {
 		t.Fatal("want error")
 	}
 }
+
+// NFR-MAINT-006 AC7: completed_at is read from the API so a stale status does not block.
+func TestRunStaleInProgressCheckRunMerges(t *testing.T) {
+	f := newFake()
+	f.checks = append(f.checks, map[string]any{
+		"name": "actionlint", "status": "in_progress", "conclusion": "success", "completed_at": "2026-11-23T06:59:40Z",
+	})
+	r, _ := runner(t, f)
+	out, err := r.Run(context.Background(), event(7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 1 || !out[0].Merged || len(f.mergeCalls) != 1 {
+		t.Fatalf("stale in_progress run with conclusion and completed_at must merge: %+v", out)
+	}
+}
+
+func TestRunInProgressWithoutCompletedAtSkips(t *testing.T) {
+	f := newFake()
+	f.checks = append(f.checks, map[string]any{"name": "e2e", "status": "in_progress", "conclusion": "success", "completed_at": nil})
+	r, logs := runner(t, f)
+	out, err := r.Run(context.Background(), event(7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out[0].Merged || len(f.mergeCalls) != 0 || !strings.Contains(logs.String(), "is in_progress") {
+		t.Fatalf("run without completed_at must stay pending: %+v %s", out, logs)
+	}
+}

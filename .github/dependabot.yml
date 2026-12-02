@@ -17,6 +17,12 @@ updates:
     schedule: { interval: weekly, day: monday }
     open-pull-requests-limit: 5
     labels: [dependencies, javascript]
+    ignore:
+      # typescript-eslint 8.x supports only TypeScript <6.1 and refuses 7.x (#26). Lift this
+      # together with the typescript-eslint upgrade (B-104); scripts/check-toolchain.sh
+      # fails if it is removed on its own (NFR-MAINT-008 AC3).
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       web-dev:
         dependency-type: development
