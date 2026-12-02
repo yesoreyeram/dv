@@ -1,5 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { vi } from "vitest";
 import { App } from "@/App";
@@ -69,4 +69,14 @@ export function renderApp(path = "/", responder?: Responder) {
     </MemoryRouter>,
   );
   return { ...utils, fetchMock, queryClient };
+}
+
+/** Opens the UI SDK Select named `name` and picks the option with the visible label `option`. */
+export async function chooseOption(
+  user: { click: (el: Element) => Promise<void> },
+  name: string,
+  option: string,
+) {
+  await user.click(screen.getByRole("combobox", { name }));
+  await user.click(await screen.findByRole("option", { name: option }));
 }

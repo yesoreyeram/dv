@@ -348,7 +348,9 @@ describe("command palette (FR-008)", () => {
     await user.type(search(), "logs");
     await user.keyboard("{Enter}");
     expect(heading()).toBe("Explore");
-    expect(await screen.findByRole("combobox", { name: "Data source" })).toHaveValue("logs");
+    expect(await screen.findByRole("combobox", { name: "Data source" })).toHaveTextContent(
+      "Logs <b>",
+    );
     expect(screen.getByTestId("explore-empty")).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([p]) => p === "/api/v1/query")).toBe(false);
   });
@@ -380,7 +382,7 @@ describe("command palette (FR-008)", () => {
     await waitFor(() => {
       expect(screen.getByRole("textbox", { name: "Path" })).toHaveValue("app.json");
     });
-    expect(screen.getByRole("combobox", { name: "Data source" })).toHaveValue("logs");
+    expect(screen.getByRole("combobox", { name: "Data source" })).toHaveTextContent("Logs <b>");
     expect(screen.getByRole("textbox", { name: "Row limit" })).toHaveValue("5");
     expect(screen.getByTestId("explore-empty")).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([p]) => p === "/api/v1/query")).toBe(false);

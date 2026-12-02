@@ -30,10 +30,16 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { TablePanel } from "@/components/panels/TablePanel";
 import { TimeSeriesPanel } from "@/components/panels/TimeSeriesPanel";
 import { Alert } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input, Textarea } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { Resizable, ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
+import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
+import { Select } from "@/components/ui/select";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { t } from "@/i18n/messages";
 import {
@@ -61,12 +67,10 @@ import {
 } from "@/lib/jsonOptions";
 import { buildHttpQuery } from "@/lib/httpQuery";
 import { getSplit, setSplit, SPLIT } from "@/lib/prefs";
+
 import { cn } from "@/lib/utils";
 
 const REF_ID = "A";
-
-const inputClass =
-  "h-8 w-full rounded-md border bg-background px-2.5 text-sm shadow-xs focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring aria-[invalid=true]:border-danger";
 
 type RunState =
   | { kind: "idle" }
@@ -75,35 +79,28 @@ type RunState =
   | { kind: "done"; outcome: QueryOutcome; durationMs: number }
   | { kind: "failed"; message: string };
 
-function Field({
-  id,
+/** A labelled control with a hint, or the error that replaces it (UI SDK Field). */
+function FormField({
   label,
   hint,
   error,
   children,
 }: {
-  id: string;
   label: string;
   hint?: string;
   error?: string | null;
   children: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-xs font-medium text-muted-foreground">
-        {label}
-      </label>
+    <Field invalid={Boolean(error)} className="gap-1">
+      <FieldLabel className="text-xs text-muted-foreground">{label}</FieldLabel>
       {children}
       {error ? (
-        <p id={`${id}-error`} className="text-xs text-danger">
-          {error}
-        </p>
+        <FieldError match>{error}</FieldError>
       ) : hint ? (
-        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-          {hint}
-        </p>
+        <FieldDescription>{hint}</FieldDescription>
       ) : null}
-    </div>
+    </Field>
   );
 }
 
@@ -225,9 +222,7 @@ function QueryForm({ sources }: { sources: DataSourceSummary[] }) {
     e.preventDefault();
     void execute();
   };
-  const onKeyDown = (
-    e: KeyboardEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>,
-  ) => {
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       void execute();
@@ -252,13 +247,6 @@ function QueryForm({ sources }: { sources: DataSourceSummary[] }) {
   };
 
   const running = run.kind === "running";
-  const describedBy = (id: string, err?: string) => (err ? `${id}-error` : `${id}-hint`);
-  const pathId = `${ids}-path`;
-  const rowsId = `${ids}-rows`;
-  const rowsPathId = `${ids}-rowspath`;
-  const flattenId = `${ids}-flatten`;
-  const rowsSelId = `${ids}-rowssel`;
-  const optsId = `${ids}-opts`;
 
   const editorId = `${ids}-editor`;
 
@@ -309,193 +297,136 @@ function QueryForm({ sources }: { sources: DataSourceSummary[] }) {
                 className="flex flex-col gap-3"
                 aria-describedby={`${ids}-shortcut`}
               >
-                <Field id={`${ids}-ds`} label={t("explore.datasource")}>
-                  <select
-                    id={`${ids}-ds`}
-                    className={inputClass}
-                    onKeyDown={onKeyDown}
+                <FormField label={t("explore.datasource")}>
+                  <Select
+                    items={sources.map((src) => ({ value: src.uid, label: src.name }))}
                     value={ds}
-                    onChange={(e) => {
-                      setDs(e.target.value);
-                    }}
-                  >
-                    {sources.map((s) => (
-                      <option key={s.uid} value={s.uid}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+                    onValueChange={setDs}
+                    onKeyDown={onKeyDown}
+                  />
+                </FormField>
                 {isHttp ? (
-                  <Field id={`${ids}-method`} label={t("explore.method")}>
-                    <select
-                      id={`${ids}-method`}
-                      className={inputClass}
-                      onKeyDown={onKeyDown}
+                  <FormField label={t("explore.method")}>
+                    <Select
+                      items={[
+                        { value: "GET", label: "GET" },
+                        { value: "POST", label: "POST" },
+                      ]}
                       value={method}
-                      onChange={(e) => {
-                        setMethod(e.target.value);
-                      }}
-                    >
-                      <option value="GET">GET</option>
-                      <option value="POST">POST</option>
-                    </select>
-                  </Field>
+                      onValueChange={setMethod}
+                      onKeyDown={onKeyDown}
+                    />
+                  </FormField>
                 ) : null}
-                <Field
-                  id={pathId}
+                <FormField
                   label={t("explore.path")}
                   hint={isHttp ? t("explore.httpPathHint") : t("explore.pathHint")}
                   error={errors.path ?? null}
                 >
-                  <input
-                    id={pathId}
-                    className={cn(inputClass, "font-mono")}
+                  <Input
+                    className="font-mono"
                     onKeyDown={onKeyDown}
                     value={path}
-                    onChange={(e) => {
-                      setPath(e.target.value);
-                    }}
-                    aria-invalid={errors.path ? true : undefined}
-                    aria-describedby={describedBy(pathId, errors.path)}
+                    onValueChange={setPath}
                     aria-required="true"
                     autoComplete="off"
                     spellCheck={false}
                     maxLength={2048}
                   />
-                </Field>
+                </FormField>
                 {isHttp ? (
                   <>
-                    <Field
-                      id={rowsSelId}
+                    <FormField
                       label={t("explore.rowsSelector")}
                       hint={t("explore.rowsSelectorHint")}
                       error={errors.rows ?? null}
                     >
-                      <input
-                        id={rowsSelId}
-                        className={cn(inputClass, "font-mono")}
+                      <Input
+                        className="font-mono"
                         onKeyDown={onKeyDown}
                         value={rowsSel}
-                        onChange={(e) => {
-                          setRowsSel(e.target.value);
-                        }}
-                        aria-invalid={errors.rows ? true : undefined}
-                        aria-describedby={describedBy(rowsSelId, errors.rows)}
+                        onValueChange={setRowsSel}
                         autoComplete="off"
                         spellCheck={false}
                         maxLength={4096}
                       />
-                    </Field>
-                    <Field
-                      id={optsId}
+                    </FormField>
+                    <FormField
                       label={t("explore.httpOptions")}
                       hint={t("explore.httpOptionsHint")}
                       error={errors.options ?? null}
                     >
-                      <textarea
-                        id={optsId}
-                        className={cn(inputClass, "h-auto min-h-24 py-1.5 font-mono text-xs")}
+                      <Textarea
+                        className="font-mono text-xs"
                         onKeyDown={onKeyDown}
                         value={httpOpts}
-                        onChange={(e) => {
-                          setHttpOpts(e.target.value);
-                        }}
-                        aria-invalid={errors.options ? true : undefined}
-                        aria-describedby={describedBy(optsId, errors.options)}
+                        onValueChange={setHttpOpts}
                         autoComplete="off"
                         spellCheck={false}
                         rows={5}
                       />
-                    </Field>
+                    </FormField>
                   </>
                 ) : null}
                 {isHttp ? null : (
-                  <Field id={`${ids}-fmt`} label={t("explore.format")}>
-                    <select
-                      id={`${ids}-fmt`}
-                      className={inputClass}
-                      onKeyDown={onKeyDown}
+                  <FormField label={t("explore.format")}>
+                    <Select
+                      items={[
+                        { value: "", label: t("explore.formatAuto") },
+                        ...formats.map((f) => ({ value: f.id, label: f.name })),
+                      ]}
                       value={format}
-                      onChange={(e) => {
-                        setFormat(e.target.value);
-                      }}
-                    >
-                      <option value="">{t("explore.formatAuto")}</option>
-                      {formats.map((f) => (
-                        <option key={f.id} value={f.id}>
-                          {f.name}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
+                      onValueChange={setFormat}
+                      onKeyDown={onKeyDown}
+                    />
+                  </FormField>
                 )}
                 {!isHttp && controls.rowsPath ? (
-                  <Field
-                    id={rowsPathId}
+                  <FormField
                     label={t("explore.rowsPath")}
                     hint={t("explore.rowsPathHint")}
                     error={errors.rowsPath ?? null}
                   >
-                    <input
-                      id={rowsPathId}
-                      className={cn(inputClass, "font-mono")}
+                    <Input
+                      className="font-mono"
                       onKeyDown={onKeyDown}
                       value={rowsPath}
-                      onChange={(e) => {
-                        setRowsPath(e.target.value);
-                      }}
-                      aria-invalid={errors.rowsPath ? true : undefined}
-                      aria-describedby={describedBy(rowsPathId, errors.rowsPath)}
+                      onValueChange={setRowsPath}
                       autoComplete="off"
                       spellCheck={false}
                       maxLength={2063}
                     />
-                  </Field>
+                  </FormField>
                 ) : null}
                 {!isHttp && controls.flatten ? (
-                  <div className="flex items-start gap-2">
-                    <input
-                      id={flattenId}
-                      type="checkbox"
-                      className="mt-0.5 size-4 accent-primary"
+                  <Field className="flex-row items-start gap-2">
+                    <Checkbox
+                      className="mt-0.5"
                       checked={flatten}
-                      onChange={(e) => {
-                        setFlatten(e.target.checked);
+                      onCheckedChange={(checked) => {
+                        setFlatten(checked === true);
                       }}
-                      aria-describedby={`${flattenId}-hint`}
                     />
                     <div className="flex flex-col gap-0.5">
-                      <label htmlFor={flattenId} className="text-sm font-medium">
-                        {t("explore.flatten")}
-                      </label>
-                      <p id={`${flattenId}-hint`} className="text-xs text-muted-foreground">
-                        {t("explore.flattenHint")}
-                      </p>
+                      <FieldLabel>{t("explore.flatten")}</FieldLabel>
+                      <FieldDescription>{t("explore.flattenHint")}</FieldDescription>
                     </div>
-                  </div>
+                  </Field>
                 ) : null}
-                <Field
-                  id={rowsId}
+                <FormField
                   label={t("explore.maxRows")}
                   hint={t("explore.maxRowsHint")}
                   error={errors.maxRows ?? null}
                 >
-                  <input
-                    id={rowsId}
-                    className={inputClass}
+                  <Input
                     onKeyDown={onKeyDown}
                     inputMode="numeric"
                     value={maxRows}
-                    onChange={(e) => {
-                      setMaxRows(e.target.value);
-                    }}
-                    aria-invalid={errors.maxRows ? true : undefined}
-                    aria-describedby={describedBy(rowsId, errors.maxRows)}
+                    onValueChange={setMaxRows}
                     autoComplete="off"
                     maxLength={6}
                   />
-                </Field>
+                </FormField>
                 <div className="flex flex-wrap gap-2">
                   <Button type="submit" disabled={running}>
                     <Play aria-hidden="true" />
@@ -565,104 +496,75 @@ function historyDetail(entry: HistoryEntry, sources: DataSourceSummary[], now: n
 function QueryHistory({ sources }: { sources: DataSourceSummary[] }) {
   const entries = useQueryHistory();
   const navigate = useNavigate();
-  const ids = useId();
   // The time the list was opened, so "5 minutes ago" is computed once per opening.
-  const [openedAt, setOpenedAt] = useState<number | null>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const open = openedAt !== null;
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (e.target instanceof Node && !wrapRef.current?.contains(e.target)) setOpenedAt(null);
-    };
-    const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOpenedAt(null);
-      buttonRef.current?.focus();
-    };
-    document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
+  const [openedAt, setOpenedAt] = useState(0);
+  const [open, setOpen] = useState(false);
 
   return (
-    <div ref={wrapRef} className="ms-auto">
-      <Button
-        ref={buttonRef}
-        type="button"
-        variant="outline"
-        size="sm"
-        aria-expanded={open}
-        aria-controls={`${ids}-panel`}
-        onClick={() => {
-          setOpenedAt(open ? null : Date.now());
-        }}
-      >
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setOpenedAt(Date.now());
+        setOpen(next);
+      }}
+    >
+      <PopoverTrigger className={cn(buttonVariants({ variant: "outline", size: "sm" }), "ms-auto")}>
         <History aria-hidden="true" />
         {t("explore.history")}
-      </Button>
-      {open ? (
-        <div
-          id={`${ids}-panel`}
-          role="group"
-          aria-label={t("explore.historyTitle")}
-          data-testid="history-panel"
-          className="absolute inset-x-3 top-full z-20 -mt-1 flex flex-col rounded-lg border bg-popover text-popover-foreground shadow-overlay"
-        >
-          <p className="border-b px-3 py-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            {t("explore.historyTitle")}
+      </PopoverTrigger>
+      <PopoverContent
+        side="bottom"
+        align="end"
+        sideOffset={4}
+        data-testid="history-panel"
+        className="w-[min(28rem,calc(100vw-2rem))]"
+      >
+        <PopoverTitle>{t("explore.historyTitle")}</PopoverTitle>
+        {entries.length === 0 ? (
+          <p
+            className="px-3 py-6 text-center text-sm text-muted-foreground"
+            data-testid="history-empty"
+          >
+            {t("explore.historyEmpty")}
           </p>
-          {entries.length === 0 ? (
-            <p
-              className="px-3 py-6 text-center text-sm text-muted-foreground"
-              data-testid="history-empty"
-            >
-              {t("explore.historyEmpty")}
-            </p>
-          ) : (
-            <ul className="max-h-72 overflow-y-auto p-1">
-              {entries.map((entry) => (
-                <li key={`${String(entry.at)}:${historySearch(entry)}`}>
-                  <button
-                    type="button"
-                    data-testid="history-entry"
-                    onClick={() => {
-                      setOpenedAt(null);
-                      void navigate(
-                        { pathname: "/explore", search: historySearch(entry) },
-                        { state: { restore: restoreToken() } },
-                      );
-                    }}
-                    className="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-start hover:bg-muted focus-visible:bg-muted"
-                  >
-                    <span data-testid="history-path" className="truncate font-mono text-sm">
-                      {entry.path}
-                    </span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {historyDetail(entry, sources, openedAt)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="flex items-center justify-between gap-3 border-t px-3 py-2">
-            <p className="text-xs text-muted-foreground">{t("explore.historyNote")}</p>
-            {entries.length > 0 ? (
-              <Button type="button" variant="ghost" size="sm" onClick={clearHistory}>
-                <Trash2 aria-hidden="true" />
-                {t("explore.historyClear")}
-              </Button>
-            ) : null}
-          </div>
+        ) : (
+          <ul className="max-h-72 overflow-y-auto p-1">
+            {entries.map((entry) => (
+              <li key={`${String(entry.at)}:${historySearch(entry)}`}>
+                <button
+                  type="button"
+                  data-testid="history-entry"
+                  onClick={() => {
+                    setOpen(false);
+                    void navigate(
+                      { pathname: "/explore", search: historySearch(entry) },
+                      { state: { restore: restoreToken() } },
+                    );
+                  }}
+                  className="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-start hover:bg-muted focus-visible:bg-muted"
+                >
+                  <span data-testid="history-path" className="truncate font-mono text-sm">
+                    {entry.path}
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {historyDetail(entry, sources, openedAt)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex items-center justify-between gap-3 border-t px-3 py-2">
+          <p className="text-xs text-muted-foreground">{t("explore.historyNote")}</p>
+          {entries.length > 0 ? (
+            <Button type="button" variant="ghost" size="sm" onClick={clearHistory}>
+              <Trash2 aria-hidden="true" />
+              {t("explore.historyClear")}
+            </Button>
+          ) : null}
         </div>
-      ) : null}
-    </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -674,7 +576,7 @@ function parseView(raw: string | null): View {
 }
 
 function ViewPicker({ view, onChange }: { view: View; onChange: (v: View) => void }) {
-  const name = useId();
+  const labelId = useId();
   const options: { value: View; label: string; icon: ReactNode }[] = [
     { value: "table", label: t("explore.viewTable"), icon: <Table2 aria-hidden="true" /> },
     {
@@ -684,37 +586,25 @@ function ViewPicker({ view, onChange }: { view: View; onChange: (v: View) => voi
     },
   ];
   return (
-    <fieldset className="flex items-center gap-2">
-      <legend className="sr-only">{t("explore.visualization")}</legend>
-      <span aria-hidden="true" className="text-sm text-muted-foreground max-sm:hidden">
+    <div className="flex items-center gap-2">
+      <span id={labelId} className="text-sm text-muted-foreground max-sm:sr-only">
         {t("explore.visualization")}
       </span>
-      <div className="inline-flex rounded-md border bg-muted p-0.5">
+      <SegmentedControl
+        aria-labelledby={labelId}
+        value={view}
+        onValueChange={(v) => {
+          if (v === "table" || v === "timeseries") onChange(v);
+        }}
+      >
         {options.map((o) => (
-          <label
-            key={o.value}
-            className={cn(
-              "flex min-h-8 cursor-pointer items-center gap-1.5 rounded-sm px-2.5 text-sm [&_svg]:size-4",
-              "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring",
-              view === o.value ? "bg-card font-medium shadow-xs" : "text-muted-foreground",
-            )}
-          >
-            <input
-              type="radio"
-              name={name}
-              value={o.value}
-              checked={view === o.value}
-              onChange={() => {
-                onChange(o.value);
-              }}
-              className="sr-only"
-            />
+          <SegmentedControlItem key={o.value} value={o.value}>
             {o.icon}
             {o.label}
-          </label>
+          </SegmentedControlItem>
         ))}
-      </div>
-    </fieldset>
+      </SegmentedControl>
+    </div>
   );
 }
 

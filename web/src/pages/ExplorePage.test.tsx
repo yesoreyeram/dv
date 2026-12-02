@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { readQueryOutcome } from "@/lib/api";
 import { readHistory, recordQuery } from "@/lib/history";
 import { PREF_KEYS } from "@/lib/prefs";
-import { defaultResponder, renderApp, type Responder } from "@/test/render";
+import { chooseOption, defaultResponder, renderApp, type Responder } from "@/test/render";
 
 const sources = {
   datasources: [
@@ -74,10 +74,10 @@ describe("Explore page (FR-018)", () => {
       }),
     );
     const ds = await screen.findByRole("combobox", { name: "Data source" });
-    expect(ds).toHaveValue("samples");
-    await user.selectOptions(ds, "logs");
+    expect(ds).toHaveTextContent("Sample files");
+    await chooseOption(user, "Data source", "Logs");
     await user.type(screen.getByRole("textbox", { name: "Path" }), "sales.csv");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Format" }), "csv");
+    await chooseOption(user, "Format", "CSV");
     await user.type(screen.getByRole("textbox", { name: "Row limit" }), "10");
     await user.click(screen.getByRole("button", { name: "Run query" }));
     expect(await screen.findByRole("table", { name: "sales.csv, 2 rows" })).toBeInTheDocument();
@@ -181,7 +181,7 @@ describe("Explore page (FR-018)", () => {
     ]);
 
     // An explicit CSV format hides the JSON options and sends none.
-    await user.selectOptions(screen.getByRole("combobox", { name: "Format" }), "csv");
+    await chooseOption(user, "Format", "CSV");
     expect(screen.queryByRole("textbox", { name: "Rows path" })).toBeNull();
   });
 
@@ -236,7 +236,9 @@ describe("Explore page (FR-018)", () => {
 
   it("restores the form from the URL without running it, and ignores unknown sources (AC6)", async () => {
     const { fetchMock } = renderApp("/explore?ds=nope&path=hosts.tsv&maxRows=2", responder(ok));
-    expect(await screen.findByRole("combobox", { name: "Data source" })).toHaveValue("samples");
+    expect(await screen.findByRole("combobox", { name: "Data source" })).toHaveTextContent(
+      "Sample files",
+    );
     expect(screen.getByRole("textbox", { name: "Path" })).toHaveValue("hosts.tsv");
     expect(screen.getByRole("textbox", { name: "Row limit" })).toHaveValue("2");
     expect(screen.getByTestId("explore-empty")).toBeInTheDocument();
@@ -583,8 +585,8 @@ describe("Explore query history (FR-018 AC9, NFR-SEC-019)", () => {
     await waitFor(() => {
       expect(screen.getByRole("textbox", { name: "Path" })).toHaveValue("app.csv");
     });
-    expect(screen.getByRole("combobox", { name: "Data source" })).toHaveValue("logs");
-    expect(screen.getByRole("combobox", { name: "Format" })).toHaveValue("csv");
+    expect(screen.getByRole("combobox", { name: "Data source" })).toHaveTextContent("Logs");
+    expect(screen.getByRole("combobox", { name: "Format" })).toHaveTextContent("CSV");
     expect(screen.getByRole("textbox", { name: "Row limit" })).toHaveValue("7");
     expect(screen.getByTestId("explore-empty")).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([p]) => p === "/api/v1/query")).toBe(false);
@@ -600,7 +602,7 @@ describe("Explore query history (FR-018 AC9, NFR-SEC-019)", () => {
     await waitFor(() => {
       expect(screen.getByRole("textbox", { name: "Path" })).toHaveValue("old.tsv");
     });
-    expect(screen.getByRole("combobox", { name: "Data source" })).toHaveValue("samples");
+    expect(screen.getByRole("combobox", { name: "Data source" })).toHaveTextContent("Sample files");
   });
 
   it("keeps a result on screen when a run updates the URL (no remount)", async () => {

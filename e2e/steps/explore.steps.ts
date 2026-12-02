@@ -8,7 +8,11 @@ const header = (page: Page, name: string) =>
   resultTable(page).getByRole("columnheader", { name: new RegExp(`^${name}\\b`) });
 
 When("I choose the data source {string}", async ({ page }, name: string) => {
-  await page.getByRole("combobox", { name: "Data source" }).selectOption({ label: name });
+  // A UI SDK Select (NFR-MAINT-010): open it, then pick the option by its label.
+  const select = page.getByRole("combobox", { name: "Data source" });
+  await select.click();
+  await page.getByRole("option", { name, exact: true }).click();
+  await expect(select).toHaveText(name);
 });
 
 When("I enter the path {string}", async ({ page }, path: string) => {
