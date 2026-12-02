@@ -119,8 +119,8 @@ Feature: Explore data from a provisioned source
     When I reload the page
     Then the query editor is 640 pixels wide
     When I focus the splitter
-    And I press "Home"
-    Then the query editor is 280 pixels wide
+    And I press "ArrowLeft"
+    Then the query editor is narrower than 640 pixels
 
   @FR-018 @NFR-A11Y-006 @NFR-MAINT-010
   Scenario: Collapse and restore the query editor from the splitter
@@ -130,6 +130,8 @@ Feature: Explore data from a provisioned source
     Then the query editor is collapsed
     When I press "Enter"
     Then the query editor is 360 pixels wide
+    When I press "Home"
+    Then the query editor is collapsed
 
   @FR-018
   Scenario: Drag the splitter

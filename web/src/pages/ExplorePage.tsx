@@ -15,7 +15,6 @@ import {
   useId,
   useRef,
   useState,
-  type CSSProperties,
   type SyntheticEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -34,7 +33,8 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Splitter } from "@/components/ui/splitter";
+import { Resizable, ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { t } from "@/i18n/messages";
 import {
   dataSourcesQuery,
@@ -136,7 +136,9 @@ function QueryForm({ sources }: { sources: DataSourceSummary[] }) {
   const [run, setRun] = useState<RunState>({ kind: "idle" });
   const [frameIdx, setFrameIdx] = useState(0);
   const [view, setView] = useState<View>(parseView(params.get("view")));
-  const [split, setSplitWidth] = useState(getSplit);
+  // Read once: the stored width seeds the panel; later resizes persist on commit.
+  const [split] = useState(getSplit);
+  const editorPanelRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -262,267 +264,282 @@ function QueryForm({ sources }: { sources: DataSourceSummary[] }) {
 
   return (
     <div className="@container">
-      <div className="explore-split" style={{ "--split": `${String(split)}px` } as CSSProperties}>
-        <Card id={editorId} aria-labelledby={`${ids}-qt`} data-testid="explore-editor">
-          <CardHeader className="relative flex-row items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className="grid size-7 shrink-0 place-items-center rounded-md bg-accent text-accent-foreground"
-            >
-              <TerminalSquare className="size-4" />
-            </span>
-            <div className="flex min-w-0 flex-col gap-1">
-              <CardTitle id={`${ids}-qt`}>{t("explore.queryTitle")}</CardTitle>
-              <CardDescription className="text-xs">{t("explore.queryDescription")}</CardDescription>
-            </div>
-            <QueryHistory sources={sources} />
-          </CardHeader>
-          <CardContent>
-            <form
-              noValidate
-              onSubmit={onSubmit}
-              className="flex flex-col gap-3"
-              aria-describedby={`${ids}-shortcut`}
-            >
-              <Field id={`${ids}-ds`} label={t("explore.datasource")}>
-                <select
-                  id={`${ids}-ds`}
-                  className={inputClass}
-                  onKeyDown={onKeyDown}
-                  value={ds}
-                  onChange={(e) => {
-                    setDs(e.target.value);
-                  }}
-                >
-                  {sources.map((s) => (
-                    <option key={s.uid} value={s.uid}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {isHttp ? (
-                <Field id={`${ids}-method`} label={t("explore.method")}>
-                  <select
-                    id={`${ids}-method`}
-                    className={inputClass}
-                    onKeyDown={onKeyDown}
-                    value={method}
-                    onChange={(e) => {
-                      setMethod(e.target.value);
-                    }}
-                  >
-                    <option value="GET">GET</option>
-                    <option value="POST">POST</option>
-                  </select>
-                </Field>
-              ) : null}
-              <Field
-                id={pathId}
-                label={t("explore.path")}
-                hint={isHttp ? t("explore.httpPathHint") : t("explore.pathHint")}
-                error={errors.path ?? null}
+      {/* Below a 48rem page area the panes stack: UI SDK writes the row layout inline, so
+          the stacked layout needs important utilities (ADR-0009). */}
+      <Resizable
+        className="items-stretch @max-3xl:flex-col! @max-3xl:gap-3"
+        step={2}
+        largeStep={10}
+        onLayoutCommit={() => {
+          // Persist the width in px; a collapsed editor keeps the last open width.
+          const w = editorPanelRef.current?.getBoundingClientRect().width ?? 0;
+          if (w >= SPLIT.min) setSplit(w);
+        }}
+      >
+        <ResizablePanel
+          ref={editorPanelRef}
+          id={editorId}
+          defaultSize={px(split)}
+          minSize={px(SPLIT.min)}
+          maxSize={px(SPLIT.max)}
+          collapsible
+          collapsedSize={0}
+          className="data-collapsed:invisible data-collapsed:overflow-hidden @max-3xl:flex-none!"
+        >
+          <Card aria-labelledby={`${ids}-qt`} data-testid="explore-editor">
+            <CardHeader className="relative flex-row items-center gap-2.5">
+              <span
+                aria-hidden="true"
+                className="grid size-7 shrink-0 place-items-center rounded-md bg-accent text-accent-foreground"
               >
-                <input
-                  id={pathId}
-                  className={cn(inputClass, "font-mono")}
-                  onKeyDown={onKeyDown}
-                  value={path}
-                  onChange={(e) => {
-                    setPath(e.target.value);
-                  }}
-                  aria-invalid={errors.path ? true : undefined}
-                  aria-describedby={describedBy(pathId, errors.path)}
-                  aria-required="true"
-                  autoComplete="off"
-                  spellCheck={false}
-                  maxLength={2048}
-                />
-              </Field>
-              {isHttp ? (
-                <>
-                  <Field
-                    id={rowsSelId}
-                    label={t("explore.rowsSelector")}
-                    hint={t("explore.rowsSelectorHint")}
-                    error={errors.rows ?? null}
-                  >
-                    <input
-                      id={rowsSelId}
-                      className={cn(inputClass, "font-mono")}
-                      onKeyDown={onKeyDown}
-                      value={rowsSel}
-                      onChange={(e) => {
-                        setRowsSel(e.target.value);
-                      }}
-                      aria-invalid={errors.rows ? true : undefined}
-                      aria-describedby={describedBy(rowsSelId, errors.rows)}
-                      autoComplete="off"
-                      spellCheck={false}
-                      maxLength={4096}
-                    />
-                  </Field>
-                  <Field
-                    id={optsId}
-                    label={t("explore.httpOptions")}
-                    hint={t("explore.httpOptionsHint")}
-                    error={errors.options ?? null}
-                  >
-                    <textarea
-                      id={optsId}
-                      className={cn(inputClass, "h-auto min-h-24 py-1.5 font-mono text-xs")}
-                      onKeyDown={onKeyDown}
-                      value={httpOpts}
-                      onChange={(e) => {
-                        setHttpOpts(e.target.value);
-                      }}
-                      aria-invalid={errors.options ? true : undefined}
-                      aria-describedby={describedBy(optsId, errors.options)}
-                      autoComplete="off"
-                      spellCheck={false}
-                      rows={5}
-                    />
-                  </Field>
-                </>
-              ) : null}
-              {isHttp ? null : (
-                <Field id={`${ids}-fmt`} label={t("explore.format")}>
+                <TerminalSquare className="size-4" />
+              </span>
+              <div className="flex min-w-0 flex-col gap-1">
+                <CardTitle id={`${ids}-qt`}>{t("explore.queryTitle")}</CardTitle>
+                <CardDescription className="text-xs">
+                  {t("explore.queryDescription")}
+                </CardDescription>
+              </div>
+              <QueryHistory sources={sources} />
+            </CardHeader>
+            <CardContent>
+              <form
+                noValidate
+                onSubmit={onSubmit}
+                className="flex flex-col gap-3"
+                aria-describedby={`${ids}-shortcut`}
+              >
+                <Field id={`${ids}-ds`} label={t("explore.datasource")}>
                   <select
-                    id={`${ids}-fmt`}
+                    id={`${ids}-ds`}
                     className={inputClass}
                     onKeyDown={onKeyDown}
-                    value={format}
+                    value={ds}
                     onChange={(e) => {
-                      setFormat(e.target.value);
+                      setDs(e.target.value);
                     }}
                   >
-                    <option value="">{t("explore.formatAuto")}</option>
-                    {formats.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.name}
+                    {sources.map((s) => (
+                      <option key={s.uid} value={s.uid}>
+                        {s.name}
                       </option>
                     ))}
                   </select>
                 </Field>
-              )}
-              {!isHttp && controls.rowsPath ? (
+                {isHttp ? (
+                  <Field id={`${ids}-method`} label={t("explore.method")}>
+                    <select
+                      id={`${ids}-method`}
+                      className={inputClass}
+                      onKeyDown={onKeyDown}
+                      value={method}
+                      onChange={(e) => {
+                        setMethod(e.target.value);
+                      }}
+                    >
+                      <option value="GET">GET</option>
+                      <option value="POST">POST</option>
+                    </select>
+                  </Field>
+                ) : null}
                 <Field
-                  id={rowsPathId}
-                  label={t("explore.rowsPath")}
-                  hint={t("explore.rowsPathHint")}
-                  error={errors.rowsPath ?? null}
+                  id={pathId}
+                  label={t("explore.path")}
+                  hint={isHttp ? t("explore.httpPathHint") : t("explore.pathHint")}
+                  error={errors.path ?? null}
                 >
                   <input
-                    id={rowsPathId}
+                    id={pathId}
                     className={cn(inputClass, "font-mono")}
                     onKeyDown={onKeyDown}
-                    value={rowsPath}
+                    value={path}
                     onChange={(e) => {
-                      setRowsPath(e.target.value);
+                      setPath(e.target.value);
                     }}
-                    aria-invalid={errors.rowsPath ? true : undefined}
-                    aria-describedby={describedBy(rowsPathId, errors.rowsPath)}
+                    aria-invalid={errors.path ? true : undefined}
+                    aria-describedby={describedBy(pathId, errors.path)}
+                    aria-required="true"
                     autoComplete="off"
                     spellCheck={false}
-                    maxLength={2063}
+                    maxLength={2048}
                   />
                 </Field>
-              ) : null}
-              {!isHttp && controls.flatten ? (
-                <div className="flex items-start gap-2">
-                  <input
-                    id={flattenId}
-                    type="checkbox"
-                    className="mt-0.5 size-4 accent-primary"
-                    checked={flatten}
-                    onChange={(e) => {
-                      setFlatten(e.target.checked);
-                    }}
-                    aria-describedby={`${flattenId}-hint`}
-                  />
-                  <div className="flex flex-col gap-0.5">
-                    <label htmlFor={flattenId} className="text-sm font-medium">
-                      {t("explore.flatten")}
-                    </label>
-                    <p id={`${flattenId}-hint`} className="text-xs text-muted-foreground">
-                      {t("explore.flattenHint")}
-                    </p>
-                  </div>
-                </div>
-              ) : null}
-              <Field
-                id={rowsId}
-                label={t("explore.maxRows")}
-                hint={t("explore.maxRowsHint")}
-                error={errors.maxRows ?? null}
-              >
-                <input
-                  id={rowsId}
-                  className={inputClass}
-                  onKeyDown={onKeyDown}
-                  inputMode="numeric"
-                  value={maxRows}
-                  onChange={(e) => {
-                    setMaxRows(e.target.value);
-                  }}
-                  aria-invalid={errors.maxRows ? true : undefined}
-                  aria-describedby={describedBy(rowsId, errors.maxRows)}
-                  autoComplete="off"
-                  maxLength={6}
-                />
-              </Field>
-              <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={running}>
-                  <Play aria-hidden="true" />
-                  {running ? t("explore.running") : t("explore.run")}
-                </Button>
-                {running ? (
-                  <Button type="button" variant="outline" onClick={cancel}>
-                    <Square aria-hidden="true" />
-                    {t("explore.cancel")}
-                  </Button>
+                {isHttp ? (
+                  <>
+                    <Field
+                      id={rowsSelId}
+                      label={t("explore.rowsSelector")}
+                      hint={t("explore.rowsSelectorHint")}
+                      error={errors.rows ?? null}
+                    >
+                      <input
+                        id={rowsSelId}
+                        className={cn(inputClass, "font-mono")}
+                        onKeyDown={onKeyDown}
+                        value={rowsSel}
+                        onChange={(e) => {
+                          setRowsSel(e.target.value);
+                        }}
+                        aria-invalid={errors.rows ? true : undefined}
+                        aria-describedby={describedBy(rowsSelId, errors.rows)}
+                        autoComplete="off"
+                        spellCheck={false}
+                        maxLength={4096}
+                      />
+                    </Field>
+                    <Field
+                      id={optsId}
+                      label={t("explore.httpOptions")}
+                      hint={t("explore.httpOptionsHint")}
+                      error={errors.options ?? null}
+                    >
+                      <textarea
+                        id={optsId}
+                        className={cn(inputClass, "h-auto min-h-24 py-1.5 font-mono text-xs")}
+                        onKeyDown={onKeyDown}
+                        value={httpOpts}
+                        onChange={(e) => {
+                          setHttpOpts(e.target.value);
+                        }}
+                        aria-invalid={errors.options ? true : undefined}
+                        aria-describedby={describedBy(optsId, errors.options)}
+                        autoComplete="off"
+                        spellCheck={false}
+                        rows={5}
+                      />
+                    </Field>
+                  </>
                 ) : null}
-              </div>
-              <p id={`${ids}-shortcut`} className="text-xs text-muted-foreground">
-                {t("explore.shortcut")}
-              </p>
-            </form>
-          </CardContent>
-        </Card>
-
-        <Splitter
-          className="explore-splitter"
-          value={split}
-          min={SPLIT.min}
-          max={SPLIT.max}
-          step={SPLIT.step}
-          defaultValue={SPLIT.default}
-          controls={editorId}
-          label={t("explore.resize")}
-          onChange={setSplitWidth}
-          onCommit={setSplit}
-        />
-
-        <section aria-labelledby={`${ids}-rt`} aria-busy={running} className="min-w-0">
-          <Card className="h-full">
-            <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
-              <CardTitle id={`${ids}-rt`}>{t("explore.resultTitle")}</CardTitle>
-              <ViewPicker view={view} onChange={changeView} />
-            </CardHeader>
-            <CardContent>
-              <Result
-                run={run}
-                frameIdx={frameIdx}
-                setFrameIdx={setFrameIdx}
-                view={view}
-                onShowTable={() => {
-                  changeView("table");
-                }}
-              />
+                {isHttp ? null : (
+                  <Field id={`${ids}-fmt`} label={t("explore.format")}>
+                    <select
+                      id={`${ids}-fmt`}
+                      className={inputClass}
+                      onKeyDown={onKeyDown}
+                      value={format}
+                      onChange={(e) => {
+                        setFormat(e.target.value);
+                      }}
+                    >
+                      <option value="">{t("explore.formatAuto")}</option>
+                      {formats.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {f.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
+                {!isHttp && controls.rowsPath ? (
+                  <Field
+                    id={rowsPathId}
+                    label={t("explore.rowsPath")}
+                    hint={t("explore.rowsPathHint")}
+                    error={errors.rowsPath ?? null}
+                  >
+                    <input
+                      id={rowsPathId}
+                      className={cn(inputClass, "font-mono")}
+                      onKeyDown={onKeyDown}
+                      value={rowsPath}
+                      onChange={(e) => {
+                        setRowsPath(e.target.value);
+                      }}
+                      aria-invalid={errors.rowsPath ? true : undefined}
+                      aria-describedby={describedBy(rowsPathId, errors.rowsPath)}
+                      autoComplete="off"
+                      spellCheck={false}
+                      maxLength={2063}
+                    />
+                  </Field>
+                ) : null}
+                {!isHttp && controls.flatten ? (
+                  <div className="flex items-start gap-2">
+                    <input
+                      id={flattenId}
+                      type="checkbox"
+                      className="mt-0.5 size-4 accent-primary"
+                      checked={flatten}
+                      onChange={(e) => {
+                        setFlatten(e.target.checked);
+                      }}
+                      aria-describedby={`${flattenId}-hint`}
+                    />
+                    <div className="flex flex-col gap-0.5">
+                      <label htmlFor={flattenId} className="text-sm font-medium">
+                        {t("explore.flatten")}
+                      </label>
+                      <p id={`${flattenId}-hint`} className="text-xs text-muted-foreground">
+                        {t("explore.flattenHint")}
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
+                <Field
+                  id={rowsId}
+                  label={t("explore.maxRows")}
+                  hint={t("explore.maxRowsHint")}
+                  error={errors.maxRows ?? null}
+                >
+                  <input
+                    id={rowsId}
+                    className={inputClass}
+                    onKeyDown={onKeyDown}
+                    inputMode="numeric"
+                    value={maxRows}
+                    onChange={(e) => {
+                      setMaxRows(e.target.value);
+                    }}
+                    aria-invalid={errors.maxRows ? true : undefined}
+                    aria-describedby={describedBy(rowsId, errors.maxRows)}
+                    autoComplete="off"
+                    maxLength={6}
+                  />
+                </Field>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" disabled={running}>
+                    <Play aria-hidden="true" />
+                    {running ? t("explore.running") : t("explore.run")}
+                  </Button>
+                  {running ? (
+                    <Button type="button" variant="outline" onClick={cancel}>
+                      <Square aria-hidden="true" />
+                      {t("explore.cancel")}
+                    </Button>
+                  ) : null}
+                </div>
+                <p id={`${ids}-shortcut`} className="text-xs text-muted-foreground">
+                  {t("explore.shortcut")}
+                </p>
+              </form>
             </CardContent>
           </Card>
-        </section>
-      </div>
+        </ResizablePanel>
+
+        <ResizableHandle className="@max-3xl:hidden" aria-label={t("explore.resize")} />
+
+        <ResizablePanel minSize="320px" className="@max-3xl:flex-none!">
+          <section aria-labelledby={`${ids}-rt`} aria-busy={running} className="min-w-0">
+            <Card className="h-full">
+              <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+                <CardTitle id={`${ids}-rt`}>{t("explore.resultTitle")}</CardTitle>
+                <ViewPicker view={view} onChange={changeView} />
+              </CardHeader>
+              <CardContent>
+                <Result
+                  run={run}
+                  frameIdx={frameIdx}
+                  setFrameIdx={setFrameIdx}
+                  view={view}
+                  onShowTable={() => {
+                    changeView("table");
+                  }}
+                />
+              </CardContent>
+            </Card>
+          </section>
+        </ResizablePanel>
+      </Resizable>
     </div>
   );
 }
@@ -714,7 +731,6 @@ function Result({
   view: View;
   onShowTable: () => void;
 }) {
-  const ids = useId();
   switch (run.kind) {
     case "idle":
       return (
@@ -777,6 +793,12 @@ function Result({
   const idx = Math.min(frameIdx, outcome.frames.length - 1);
   const frame = outcome.frames[idx];
   if (!frame) return null;
+  const panel =
+    view === "timeseries" ? (
+      <TimeSeriesPanel key={idx} frame={frame} onShowTable={onShowTable} />
+    ) : (
+      <TablePanel key={idx} frame={frame} />
+    );
   return (
     <div className="flex flex-col gap-4">
       <p
@@ -799,63 +821,32 @@ function Result({
           : null}
       </p>
       {outcome.frames.length > 1 ? (
-        // WAI-ARIA tabs pattern (FR-018 AC4): only the selected tab is in the Tab order,
-        // so the arrow keys, Home and End move between frames and select them.
-        <div role="tablist" aria-label={t("explore.frames")} className="flex flex-wrap gap-1">
-          {outcome.frames.map((f, i) => (
-            <button
-              key={i}
-              id={`${ids}-tab-${String(i)}`}
-              type="button"
-              role="tab"
-              aria-selected={i === idx}
-              aria-controls={`${ids}-panel`}
-              tabIndex={i === idx ? 0 : -1}
-              onKeyDown={(e) => {
-                const n = outcome.frames.length;
-                const target = (
-                  {
-                    ArrowRight: (idx + 1) % n,
-                    ArrowDown: (idx + 1) % n,
-                    ArrowLeft: (idx - 1 + n) % n,
-                    ArrowUp: (idx - 1 + n) % n,
-                    Home: 0,
-                    End: n - 1,
-                  } as Record<string, number | undefined>
-                )[e.key];
-                if (target === undefined) return;
-                e.preventDefault();
-                setFrameIdx(target);
-                document.getElementById(`${ids}-tab-${String(target)}`)?.focus();
-              }}
-              onClick={() => {
-                setFrameIdx(i);
-              }}
-              className={cn(
-                "rounded-md px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-ring",
-                i === idx ? "bg-accent text-accent-foreground" : "hover:bg-muted",
-              )}
-            >
-              {f.name || t("table.unnamed")}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      <div
-        id={`${ids}-panel`}
-        {...(outcome.frames.length > 1
-          ? { role: "tabpanel", "aria-labelledby": `${ids}-tab-${String(idx)}` }
-          : {})}
-      >
-        {view === "timeseries" ? (
-          <TimeSeriesPanel key={idx} frame={frame} onShowTable={onShowTable} />
-        ) : (
-          <TablePanel key={idx} frame={frame} />
-        )}
-      </div>
+        // WAI-ARIA tabs (FR-018 AC4) from UI SDK: the arrow keys, Home and End move between
+        // frames and select them.
+        <Tabs
+          value={String(idx)}
+          onValueChange={(v) => {
+            if (v !== null) setFrameIdx(Number(v));
+          }}
+          className="flex flex-col gap-3"
+        >
+          <TabsList aria-label={t("explore.frames")}>
+            {outcome.frames.map((f, i) => (
+              <TabsTab key={i} value={String(i)}>
+                {f.name || t("table.unnamed")}
+              </TabsTab>
+            ))}
+          </TabsList>
+          <TabsPanel value={String(idx)}>{panel}</TabsPanel>
+        </Tabs>
+      ) : (
+        panel
+      )}
     </div>
   );
 }
+
+const px = (n: number) => `${String(n)}px` as `${number}px`;
 
 /** Explore: ad-hoc query against a provisioned data source (FR-018). */
 export function ExplorePage() {

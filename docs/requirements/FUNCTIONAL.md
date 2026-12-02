@@ -167,9 +167,10 @@ command palettes of Grafana (Ctrl/⌘+K), Linear, GitHub and VS Code, and Grafan
   NFR-MAINT-010). Focus returns to the element that had it before the palette opened.
 - AC2: the palette is a modal dialog (`role="dialog"`, `aria-modal`, labelled) with a
   search field following the WAI-ARIA combobox pattern (`role="combobox"`,
-  `aria-controls`, `aria-activedescendant`) over a grouped `listbox`. ↑/↓ move the active
-  option and wrap, Home/End jump to the first/last, Enter runs it, Tab stays inside the
-  dialog. The page behind it is inert.
+  `aria-controls`, `aria-activedescendant`) over a grouped, always-shown `listbox` (UI SDK
+  Command, NFR-MAINT-010). ↑/↓ move the active option and wrap, Enter runs it, Tab stays
+  inside the dialog (Home/End move the caret in the search field). The page behind it is
+  inert, apart from live regions.
 - AC3: commands, in groups: **Go to** (the five pages of FR-005 AC1); **Explore** (one
   entry per provisioned data source, FR-017, when the query API is on); **Recent queries**
   (FR-018 AC9); **Preferences** (switch theme, use system theme, collapse/expand sidebar);
@@ -550,9 +551,10 @@ screen, and keep the query in the URL so a view can be bookmarked and shared.
   side by side in a UI SDK `Resizable` group (NFR-MAINT-010) whose handle follows the
   WAI-ARIA window-splitter pattern (`role="separator"`, focusable, named "Resize query
   editor", `aria-controls` the editor, `aria-valuenow` the editor's share of the row in
-  percent). Dragging it, or ←/→ (2 % steps, Shift for 10 %), Home and End while it has
-  focus, resizes the editor between 280 and 640 px; the result always keeps at least 320 px.
-  Enter or a double click collapses the editor and restores it. The editor starts at
+  percent). Dragging it, or ←/→ (2 % steps, Shift for 10 %) while it has focus, resizes
+  the editor between 280 and 640 px; End widens it to 640 px; the result always keeps at
+  least 320 px. Enter, a double click, Home or a drag past half the minimum collapses the
+  editor (hidden, out of the tab order); Enter or a double click restores it. The editor starts at
   360 px. The width in px persists per browser (`dv.explore.split`) when a resize ends; a
   stored value that is not a finite number is ignored and one outside the range is clamped.
   In a narrower page area the panes stack and the handle is not shown.

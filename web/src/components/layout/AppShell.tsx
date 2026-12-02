@@ -111,13 +111,10 @@ export function AppShell() {
   const themeLabel = theme === "dark" ? t("theme.toLight") : t("theme.toDark");
   const sidebarLabel = sidebar.collapsed ? t("shell.expandSidebar") : t("shell.collapseSidebar");
   const current = routeFor(pathname);
-  const closeOverlay = () => {
-    setOverlay(null);
-  };
 
   return (
     <>
-      <div className="flex min-h-dvh flex-col" inert={overlay !== null}>
+      <div className="flex min-h-dvh flex-col">
         <a
           href="#main"
           className="sr-only z-50 rounded-md bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:start-4 focus:top-4"
@@ -270,15 +267,21 @@ export function AppShell() {
           </main>
         </div>
       </div>
-      {overlay === "palette" ? (
-        <CommandPalette
-          onClose={closeOverlay}
-          onShortcuts={() => {
-            setOverlay("shortcuts");
-          }}
-        />
-      ) : null}
-      {overlay === "shortcuts" ? <ShortcutsDialog onClose={closeOverlay} /> : null}
+      <CommandPalette
+        open={overlay === "palette"}
+        onOpenChange={(open) => {
+          setOverlay(open ? "palette" : null);
+        }}
+        onShortcuts={() => {
+          setOverlay("shortcuts");
+        }}
+      />
+      <ShortcutsDialog
+        open={overlay === "shortcuts"}
+        onOpenChange={(open) => {
+          setOverlay(open ? "shortcuts" : null);
+        }}
+      />
     </>
   );
 }

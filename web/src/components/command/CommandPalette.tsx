@@ -1,9 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { CornerDownLeft, Search } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
+import {
+  Command as CommandRoot,
+  CommandEmpty,
+  CommandGroup as CommandGroupPart,
+  CommandGroupLabel,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
-import { Modal } from "@/components/ui/modal";
 import { t, type MessageKey } from "@/i18n/messages";
 import { dataSourcesQuery } from "@/lib/api";
 import {
@@ -19,7 +28,6 @@ import { isApplePlatform } from "@/lib/hotkeys";
 import { useSidebar } from "@/lib/prefs";
 import { ROUTES } from "@/lib/routes";
 import { useTheme } from "@/lib/useTheme";
-import { cn } from "@/lib/utils";
 
 const GROUP_LABEL: Record<CommandGroup, MessageKey> = {
   goto: "palette.group.goto",
@@ -34,23 +42,37 @@ const RECENT_SHOWN = 5;
 
 const groupLabel = (group: CommandGroup) => t(GROUP_LABEL[group]);
 
-/** Command palette (FR-008): a modal combobox over every page and frequent action. */
+/** Command palette (FR-008): UI SDK Command in a Dialog over every page and frequent action. */
 export function CommandPalette({
-  onClose,
+  open,
+  onOpenChange,
   onShortcuts,
 }: {
-  onClose: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onShortcuts: () => void;
 }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent aria-label={t("palette.title")} data-testid="command-palette">
+        <PaletteBody
+          onClose={() => {
+            onOpenChange(false);
+          }}
+          onShortcuts={onShortcuts}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PaletteBody({ onClose, onShortcuts }: { onClose: () => void; onShortcuts: () => void }) {
   const navigate = useNavigate();
   const { theme, preference, setPreference } = useTheme();
   const sidebar = useSidebar();
   const sources = useQuery(dataSourcesQuery).data?.datasources ?? [];
   const history = useQueryHistory();
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const ids = useId();
   const mod = isApplePlatform() ? "⌘" : "Ctrl";
   const searching = normalizeQuery(query) !== "";
 
@@ -126,142 +148,62 @@ export function CommandPalette({
     },
   ];
 
+  // Ranking and grouping stay ours (FR-008 AC4), so Command's own filter is off.
   const groups = groupCommands(filterCommands(commands, query, groupLabel));
-  const flat = groups.flatMap(([, items]) => items);
-  const index = Math.min(active, flat.length - 1);
-  const positions = new Map(flat.map((cmd, i) => [cmd.id, i]));
-  const optionId = (i: number) => `${ids}-opt-${String(i)}`;
-  const listId = `${ids}-list`;
-
-  useEffect(() => {
-    const el = document.getElementById(`${ids}-opt-${String(index)}`);
-    // jsdom has no layout, so no scrollIntoView.
-    if (el && "scrollIntoView" in el) el.scrollIntoView({ block: "nearest" });
-  }, [ids, index]);
-
-  const run = (cmd: Command) => {
-    // Close first: focus goes back to the opener before the command moves on.
-    onClose();
-    cmd.run();
-  };
-
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    const n = flat.length;
-    if (e.key === "Enter") {
-      e.preventDefault();
-      const cmd = flat[index];
-      if (cmd) run(cmd);
-      return;
-    }
-    if (n === 0) return;
-    const next = (
-      {
-        ArrowDown: (index + 1) % n,
-        ArrowUp: (index - 1 + n) % n,
-        Home: 0,
-        End: n - 1,
-      } as Record<string, number | undefined>
-    )[e.key];
-    if (next === undefined) return;
-    e.preventDefault();
-    setActive(next);
-  };
+  const byId = new Map(groups.flatMap(([, items]) => items).map((cmd) => [cmd.id, cmd]));
 
   return (
-    <Modal
-      onClose={onClose}
-      label={t("palette.title")}
-      initialFocus={inputRef}
-      testId="command-palette"
+    <CommandRoot
+      filter={false}
+      query={query}
+      onQueryChange={(next) => {
+        setQuery(next.slice(0, MAX_QUERY_LENGTH));
+      }}
+      onAction={(id) => {
+        const cmd = byId.get(id);
+        if (!cmd) return;
+        // Close first: focus goes back to the opener before the command moves on.
+        onClose();
+        cmd.run();
+      }}
     >
       <div className="flex items-center gap-2 border-b px-3">
         <Search aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        <input
-          ref={inputRef}
-          role="combobox"
+        <CommandInput
           aria-label={t("palette.title")}
-          aria-expanded={flat.length > 0}
-          aria-autocomplete="list"
-          aria-controls={listId}
-          {...(flat.length > 0 ? { "aria-activedescendant": optionId(index) } : {})}
           placeholder={t("palette.placeholder")}
-          value={query}
           maxLength={MAX_QUERY_LENGTH}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setActive(0);
-          }}
-          onKeyDown={onKeyDown}
           autoComplete="off"
           spellCheck={false}
-          className="h-11 min-w-0 flex-1 bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
         />
         <Kbd aria-hidden="true">Esc</Kbd>
       </div>
 
-      {flat.length === 0 ? (
-        <p role="status" className="px-4 py-8 text-center text-sm text-muted-foreground">
-          {t("palette.noResults", { query: query.trim() })}
-        </p>
-      ) : (
-        <div
-          id={listId}
-          role="listbox"
-          aria-label={t("palette.results")}
-          className="max-h-[min(24rem,55vh)] overflow-y-auto p-1.5"
-        >
-          {groups.map(([group, items]) => (
-            <div key={group} role="group" aria-labelledby={`${ids}-g-${group}`}>
-              <div
-                id={`${ids}-g-${group}`}
-                className="px-2 pt-2 pb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-              >
-                {groupLabel(group)}
-              </div>
-              {items.map((cmd) => {
-                const i = positions.get(cmd.id) ?? 0;
-                const selected = i === index;
-                return (
-                  // The option is operated from the search field (aria-activedescendant):
-                  // Enter there runs it, so the row itself takes pointer input only.
-                  // eslint-disable-next-line jsx-a11y/click-events-have-key-events
-                  <div
-                    key={cmd.id}
-                    id={optionId(i)}
-                    role="option"
-                    aria-selected={selected}
-                    tabIndex={-1}
-                    onPointerMove={() => {
-                      if (!selected) setActive(i);
-                    }}
-                    onClick={() => {
-                      run(cmd);
-                    }}
-                    className={cn(
-                      "flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm",
-                      selected && "bg-accent text-accent-foreground",
-                    )}
-                  >
-                    <span data-testid="command-title" className="truncate">
-                      {cmd.title}
-                    </span>
-                    {cmd.detail ? (
-                      <span className="truncate text-xs text-muted-foreground">{cmd.detail}</span>
-                    ) : null}
-                    {cmd.shortcut ? (
-                      <span aria-hidden="true" className="ms-auto flex shrink-0 gap-1 ps-2">
-                        {cmd.shortcut.map((k) => (
-                          <Kbd key={k}>{k}</Kbd>
-                        ))}
-                      </span>
-                    ) : null}
-                  </div>
-                );
-              })}
-            </div>
-          ))}
-        </div>
-      )}
+      <CommandEmpty>{t("palette.noResults", { query: query.trim() })}</CommandEmpty>
+      <CommandList aria-label={t("palette.results")}>
+        {groups.map(([group, items]) => (
+          <CommandGroupPart key={group}>
+            <CommandGroupLabel>{groupLabel(group)}</CommandGroupLabel>
+            {items.map((cmd) => (
+              <CommandItem key={cmd.id} value={cmd.id} label={cmd.title}>
+                <span data-testid="command-title" className="truncate">
+                  {cmd.title}
+                </span>
+                {cmd.detail ? (
+                  <span className="truncate text-xs text-muted-foreground">{cmd.detail}</span>
+                ) : null}
+                {cmd.shortcut ? (
+                  <span aria-hidden="true" className="ms-auto flex shrink-0 gap-1 ps-2">
+                    {cmd.shortcut.map((k) => (
+                      <Kbd key={k}>{k}</Kbd>
+                    ))}
+                  </span>
+                ) : null}
+              </CommandItem>
+            ))}
+          </CommandGroupPart>
+        ))}
+      </CommandList>
 
       <div
         aria-hidden="true"
@@ -283,6 +225,6 @@ export function CommandPalette({
           {t("palette.hintClose")}
         </span>
       </div>
-    </Modal>
+    </CommandRoot>
   );
 }

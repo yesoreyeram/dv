@@ -44,7 +44,7 @@ Feature: Workspace frame, command palette and keyboard shortcuts
   @NFR-MAINT-010
   Scenario: Escape clears a typed search before it closes the palette
     Given I open the app at "/"
-    When I press "Control+k"
+    When I click the button "Search or jump to"
     And I type "data" in the command palette
     And I press "Escape"
     Then the command palette is open

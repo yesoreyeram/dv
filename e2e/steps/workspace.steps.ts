@@ -27,6 +27,10 @@ When("I type {string} in the command palette", async ({ page }, text: string) =>
   await palette(page).getByRole("combobox").fill(text);
 });
 
+Then("the command palette search field is empty", async ({ page }) => {
+  await expect(palette(page).getByRole("combobox")).toHaveValue("");
+});
+
 Then("the command palette search field has focus", async ({ page }) => {
   await expect(palette(page).getByRole("combobox")).toBeFocused();
 });
@@ -91,13 +95,26 @@ When("I switch off {string}", async ({ page }, name: string) => {
   await expect(control).not.toBeChecked();
 });
 
+const editorWidth = async (page: Page) =>
+  Math.round((await page.getByTestId("explore-editor").boundingBox())?.width ?? 0);
+
 Then("the query editor is {int} pixels wide", async ({ page }, width: number) => {
-  await expect
-    .poll(async () =>
-      Math.round((await page.getByTestId("explore-editor").boundingBox())?.width ?? 0),
-    )
-    .toBe(width);
-  await expect(splitter(page)).toHaveAttribute("aria-valuenow", String(width));
+  await expect.poll(() => editorWidth(page)).toBe(width);
+  // The UI SDK handle reports the editor's share of the row in percent (FR-018 AC8).
+  await expect(splitter(page)).toHaveAttribute("aria-valuenow", /^\d+(\.\d+)?$/);
+});
+
+Then("the query editor is wider than {int} pixels", async ({ page }, width: number) => {
+  await expect.poll(() => editorWidth(page)).toBeGreaterThan(width);
+});
+
+Then("the query editor is narrower than {int} pixels", async ({ page }, width: number) => {
+  await expect.poll(() => editorWidth(page)).toBeLessThan(width);
+});
+
+Then("the query editor is collapsed", async ({ page }) => {
+  await expect(page.getByTestId("explore-editor")).toBeHidden();
+  await expect(splitter(page)).toHaveAttribute("aria-valuenow", "0");
 });
 
 When("I focus the splitter", async ({ page }) => {

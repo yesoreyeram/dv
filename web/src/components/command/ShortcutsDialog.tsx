@@ -1,8 +1,10 @@
 import { X } from "lucide-react";
-import { Fragment, useId, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { Fragment, type ReactNode } from "react";
+import { buttonVariants } from "@/components/ui/button";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Kbd } from "@/components/ui/kbd";
-import { Modal } from "@/components/ui/modal";
+import { Switch } from "@/components/ui/switch";
 import { t } from "@/i18n/messages";
 import { isApplePlatform } from "@/lib/hotkeys";
 import { setSingleKeyShortcuts, useSingleKeyShortcuts } from "@/lib/prefs";
@@ -61,8 +63,23 @@ function Section({ title, rows, children }: { title: string; rows: Row[]; childr
 }
 
 /** Keyboard shortcuts help, with the switch for single-key shortcuts (FR-008 AC6, AC8). */
-export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
-  const ids = useId();
+export function ShortcutsDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent data-testid="shortcuts-dialog">
+        <ShortcutsBody />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ShortcutsBody() {
   const singleKeys = useSingleKeyShortcuts();
   const mod = isApplePlatform() ? "⌘" : "Ctrl";
 
@@ -82,41 +99,34 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   ];
 
   return (
-    <Modal onClose={onClose} labelledBy={`${ids}-title`} testId="shortcuts-dialog">
+    <>
       <div className="flex items-center justify-between gap-2 border-b px-4 py-2.5">
-        <h2 id={`${ids}-title`} className="text-sm font-semibold">
-          {t("shortcuts.title")}
-        </h2>
-        <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("shortcuts.close")}>
+        <DialogTitle>{t("shortcuts.title")}</DialogTitle>
+        <DialogClose
+          aria-label={t("shortcuts.close")}
+          className={buttonVariants({ variant: "ghost", size: "icon" })}
+        >
           <X aria-hidden="true" />
-        </Button>
+        </DialogClose>
       </div>
       <div className="flex max-h-[min(32rem,65vh)] flex-col gap-5 overflow-y-auto px-4 py-4">
         <Section title={t("shortcuts.general")} rows={general} />
         <Section title={t("shortcuts.navigation")} rows={navigation} />
         <Section title={t("shortcuts.explore")} rows={explore} />
-        <div className="flex items-start gap-2.5 rounded-md border bg-muted/40 p-3">
-          <input
-            id={`${ids}-single`}
-            type="checkbox"
-            role="switch"
+        <Field className="flex-row items-start gap-2.5 rounded-md border bg-muted/40 p-3">
+          <Switch
+            className="mt-0.5"
             checked={singleKeys}
-            onChange={(e) => {
-              setSingleKeyShortcuts(e.target.checked);
+            onCheckedChange={(checked) => {
+              setSingleKeyShortcuts(checked);
             }}
-            aria-describedby={`${ids}-single-hint`}
-            className="mt-0.5 size-4 accent-primary"
           />
           <div className="flex flex-col gap-0.5">
-            <label htmlFor={`${ids}-single`} className="text-sm font-medium">
-              {t("shortcuts.singleKeys")}
-            </label>
-            <p id={`${ids}-single-hint`} className="text-xs text-muted-foreground">
-              {t("shortcuts.singleKeysHint")}
-            </p>
+            <FieldLabel>{t("shortcuts.singleKeys")}</FieldLabel>
+            <FieldDescription>{t("shortcuts.singleKeysHint")}</FieldDescription>
           </div>
-        </div>
+        </Field>
       </div>
-    </Modal>
+    </>
   );
 }

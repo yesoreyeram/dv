@@ -7,8 +7,8 @@ export function NotFoundPage() {
   return (
     <>
       <PageHeader title={t("notFound.title")} subtitle={t("notFound.body")} />
-      <Button asChild variant="outline">
-        <Link to="/">{t("notFound.home")}</Link>
+      <Button variant="outline" render={<Link to="/" />}>
+        {t("notFound.home")}
       </Button>
     </>
   );

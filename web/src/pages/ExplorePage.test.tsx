@@ -452,33 +452,31 @@ describe("readQueryOutcome (FR-018 AC5)", () => {
 });
 
 describe("Explore workspace: splitter and result states (FR-018 AC8, AC10)", () => {
-  it("resizes the editor from the keyboard and remembers the width (AC8)", async () => {
-    const user = userEvent.setup();
-    const first = renderApp("/explore", responder(ok));
-    const sep = await screen.findByRole("separator", { name: "Resize query editor" });
-    const editor = screen.getByTestId("explore-editor");
-    expect(sep).toHaveAttribute("aria-controls", editor.id);
-    expect(sep).toHaveAttribute("aria-valuenow", "360");
-    expect(editor.parentElement?.style.getPropertyValue("--split")).toBe("360px");
-    sep.focus();
-    await user.keyboard("{ArrowRight}");
-    expect(sep).toHaveAttribute("aria-valuenow", "376");
-    expect(editor.parentElement?.style.getPropertyValue("--split")).toBe("376px");
-    expect(window.localStorage.getItem(PREF_KEYS.split)).toBe("376");
-    first.unmount();
+  // jsdom has no layout, so sizes in px, drags and keys are covered in explore.feature;
+  // here: the UI SDK window splitter is wired to the editor and seeded from storage.
+  const editorPanel = () =>
+    screen.getByTestId("explore-editor").closest<HTMLElement>('[data-slot="resizable-panel"]');
 
+  it("names the splitter and points it at the editor panel (AC8)", async () => {
     renderApp("/explore", responder(ok));
-    expect(await screen.findByRole("separator")).toHaveAttribute("aria-valuenow", "376");
+    const sep = await screen.findByRole("separator", { name: "Resize query editor" });
+    const panel = editorPanel();
+    expect(panel).not.toBeNull();
+    expect(sep).toHaveAttribute("aria-controls", panel?.id);
+    expect(sep).toHaveAttribute("tabindex", "0");
+    expect(panel?.getAttribute("style")).toContain("360px");
   });
 
   it.each([
-    ["not a number", "wide", "360"],
-    ["too large", "5000", "640"],
-    ["too small", "-1", "280"],
-  ])("handles a stored width that is %s", async (_, stored, want) => {
+    ["a stored width", "500", "500px"],
+    ["a width that is not a number", "wide", "360px"],
+    ["a width that is too large", "5000", "640px"],
+    ["a width that is too small", "-1", "280px"],
+  ])("starts the editor from %s", async (_, stored, want) => {
     window.localStorage.setItem(PREF_KEYS.split, stored);
     renderApp("/explore", responder(ok));
-    expect(await screen.findByRole("separator")).toHaveAttribute("aria-valuenow", want);
+    await screen.findByRole("separator", { name: "Resize query editor" });
+    expect(editorPanel()?.getAttribute("style")).toContain(want);
   });
 
   it("shows an empty state with the shortcut, then a skeleton while running (AC10)", async () => {

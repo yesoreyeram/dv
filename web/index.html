@@ -6,6 +6,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <meta name="description" content="dv — secure data visualization platform" />
+    <!-- No nonce: UI SDK then adds its CSS as constructed style sheets, which the strict
+         CSP allows, instead of <style> elements (NFR-MAINT-010 AC3). -->
+    <meta property="csp-nonce" />
     <title>dv</title>
   </head>
   <body>
