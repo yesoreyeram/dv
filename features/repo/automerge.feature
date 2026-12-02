@@ -65,9 +65,9 @@ Feature: Merge a pull request automatically once CI is green (NFR-MAINT-006)
     And the reason mentions "<reason>"
 
     Examples:
-      | status      | conclusion | completion        | reason              |
-      | in_progress | failure    | a completion time | concluded "failure" |
-      | queued      | cancelled  | a completion time | concluded           |
-      | in_progress | success    | no completion time | is in_progress     |
-      | in_progress |            | a completion time | is in_progress      |
-      | queued      |            | no completion time | is queued          |
+      | status      | conclusion | completion         | reason         |
+      | in_progress | failure    | a completion time  | concluded      |
+      | queued      | cancelled  | a completion time  | concluded      |
+      | in_progress | success    | no completion time | is in_progress |
+      | in_progress |            | a completion time  | is in_progress |
+      | queued      |            | no completion time | is queued      |

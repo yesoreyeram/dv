@@ -99,3 +99,51 @@ func TestParseAuthors(t *testing.T) {
 		t.Fatal("empty list must stay empty")
 	}
 }
+
+// NFR-MAINT-006 AC7: GitHub can report a finished run as in progress (#30).
+func TestCheckRunFinished(t *testing.T) {
+	const at = "2026-11-23T06:59:40Z"
+	cases := []struct {
+		c    CheckRun
+		want bool
+	}{
+		{CheckRun{Status: "completed", Conclusion: "success"}, true},
+		{CheckRun{Status: "completed"}, true}, // judged by its (empty) conclusion, which fails
+		{CheckRun{Status: "in_progress", Conclusion: "success", CompletedAt: at}, true},
+		{CheckRun{Status: "queued", Conclusion: "failure", CompletedAt: at}, true},
+		{CheckRun{Status: "in_progress", Conclusion: "success"}, false},
+		{CheckRun{Status: "in_progress", CompletedAt: at}, false},
+		{CheckRun{Status: "queued"}, false},
+		{CheckRun{}, false},
+	}
+	for _, tc := range cases {
+		if got := tc.c.Finished(); got != tc.want {
+			t.Errorf("%+v.Finished() = %v, want %v", tc.c, got, tc.want)
+		}
+	}
+}
+
+func TestDecideStaleCheckRunStatus(t *testing.T) {
+	const at = "2026-11-23T06:59:40Z"
+	stale := func(conclusion, completedAt string) []CheckRun {
+		return append(greenChecks(), CheckRun{Name: "actionlint", Status: "in_progress", Conclusion: conclusion, CompletedAt: completedAt})
+	}
+	if d := Decide(basePolicy(), greenRun(), openPR(), stale("success", at)); !d.Merge || d.SHA != "abc" {
+		t.Fatalf("stale in_progress with success + completed_at must merge, got %+v", d)
+	}
+	for _, tc := range []struct{ conclusion, at, reason string }{
+		{"failure", at, `concluded "failure"`},
+		{"cancelled", at, `concluded "cancelled"`},
+		{"success", "", "is in_progress"},
+		{"", at, "is in_progress"},
+	} {
+		d := Decide(basePolicy(), greenRun(), openPR(), stale(tc.conclusion, tc.at))
+		if d.Merge || !strings.Contains(d.Reason, tc.reason) {
+			t.Errorf("conclusion=%q completed_at=%q: want skip mentioning %q, got %+v", tc.conclusion, tc.at, tc.reason, d)
+		}
+	}
+	// A completed run without a conclusion never merges.
+	if d := Decide(basePolicy(), greenRun(), openPR(), []CheckRun{{Name: "x", Status: "completed"}}); d.Merge {
+		t.Fatalf("completed run without conclusion must not merge: %+v", d)
+	}
+}
