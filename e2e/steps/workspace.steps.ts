@@ -112,6 +112,11 @@ Then("the query editor is narrower than {int} pixels", async ({ page }, width: n
   await expect.poll(() => editorWidth(page)).toBeLessThan(width);
 });
 
+Then("the query editor is shown", async ({ page }) => {
+  await expect(page.getByTestId("explore-editor")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Path" })).toBeEditable();
+});
+
 Then("the query editor is collapsed", async ({ page }) => {
   await expect(page.getByTestId("explore-editor")).toBeHidden();
   await expect(splitter(page)).toHaveAttribute("aria-valuenow", "0");

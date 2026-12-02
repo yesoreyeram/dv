@@ -567,6 +567,8 @@ describe("Explore query history (FR-018 AC9, NFR-SEC-019)", () => {
     expect(panel).toHaveAccessibleName("Recent queries");
 
     const rows = within(panel).getAllByTestId("history-entry");
+    // Each entry is a UI SDK Button (NFR-MAINT-010).
+    for (const row of rows) expect(row).toHaveAttribute("data-slot", "button");
     expect(rows.map((r) => within(r).getByTestId("history-path").textContent)).toEqual([
       "<img src=x onerror=alert(1)>.csv",
       "old.tsv",

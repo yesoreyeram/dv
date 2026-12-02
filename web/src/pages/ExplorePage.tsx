@@ -37,7 +37,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input, Textarea } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { Resizable, ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
+import {
+  createResizableController,
+  Resizable,
+  ResizableHandle,
+  ResizablePanel,
+} from "@/components/ui/resizable";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { Select } from "@/components/ui/select";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
@@ -136,6 +141,8 @@ function QueryForm({ sources }: { sources: DataSourceSummary[] }) {
   // Read once: the stored width seeds the panel; later resizes persist on commit.
   const [split] = useState(getSplit);
   const editorPanelRef = useRef<HTMLDivElement>(null);
+  const splitRef = useRef<HTMLDivElement>(null);
+  const [layout] = useState(createResizableController);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -250,11 +257,27 @@ function QueryForm({ sources }: { sources: DataSourceSummary[] }) {
 
   const editorId = `${ids}-editor`;
 
+  // The stacked layout (below a 48rem page area) has no handle, so an editor collapsed on
+  // a wide page would be stuck hidden: restore it when the area narrows (FR-018 AC8).
+  useEffect(() => {
+    const el = splitRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      const stacked = el.clientWidth < 48 * parseFloat(getComputedStyle(el).fontSize);
+      if (stacked && layout.isCollapsed(editorId)) layout.expand(editorId);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+    };
+  }, [layout, editorId]);
+
   return (
-    <div className="@container">
+    <div ref={splitRef} className="@container">
       {/* Below a 48rem page area the panes stack: UI SDK writes the row layout inline, so
           the stacked layout needs important utilities (ADR-0009). */}
       <Resizable
+        controller={layout}
         className="items-stretch @max-3xl:flex-col! @max-3xl:gap-3"
         step={2}
         largeStep={10}
@@ -531,8 +554,8 @@ function QueryHistory({ sources }: { sources: DataSourceSummary[] }) {
           <ul className="max-h-72 overflow-y-auto p-1">
             {entries.map((entry) => (
               <li key={`${String(entry.at)}:${historySearch(entry)}`}>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
                   data-testid="history-entry"
                   onClick={() => {
                     setOpen(false);
@@ -541,7 +564,7 @@ function QueryHistory({ sources }: { sources: DataSourceSummary[] }) {
                       { state: { restore: restoreToken() } },
                     );
                   }}
-                  className="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-start hover:bg-muted focus-visible:bg-muted"
+                  className="flex h-auto w-full flex-col items-stretch gap-0.5 px-2 py-1.5 text-start font-normal whitespace-normal focus-visible:bg-muted"
                 >
                   <span data-testid="history-path" className="truncate font-mono text-sm">
                     {entry.path}
@@ -549,7 +572,7 @@ function QueryHistory({ sources }: { sources: DataSourceSummary[] }) {
                   <span className="truncate text-xs text-muted-foreground">
                     {historyDetail(entry, sources, openedAt)}
                   </span>
-                </button>
+                </Button>
               </li>
             ))}
           </ul>

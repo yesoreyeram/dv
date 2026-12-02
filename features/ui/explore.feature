@@ -133,6 +133,16 @@ Feature: Explore data from a provisioned source
     When I press "Home"
     Then the query editor is collapsed
 
+  @FR-018 @NFR-A11Y-005 @NFR-MAINT-010
+  Scenario: A collapsed editor comes back when the page narrows to the stacked layout
+    Given I open the app at "/explore"
+    When I focus the splitter
+    And I press "Enter"
+    Then the query editor is collapsed
+    When the viewport is 390 by 844 pixels
+    Then the query editor is shown
+    And the splitter is not shown
+
   @FR-018
   Scenario: Drag the splitter
     Given I open the app at "/explore"

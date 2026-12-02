@@ -1,10 +1,13 @@
 import {
+  createResizableController,
   Resizable as ResizablePrimitive,
   ResizableHandle as ResizableHandlePrimitive,
   ResizablePanel as ResizablePanelPrimitive,
 } from "@ui-sdk/react/resizable";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
+
+export { createResizableController };
 
 type WithClass<T> = Omit<T, "className"> & { className?: string };
 

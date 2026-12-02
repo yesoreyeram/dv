@@ -557,7 +557,9 @@ screen, and keep the query in the URL so a view can be bookmarked and shared.
   editor (hidden, out of the tab order); Enter or a double click restores it. The editor starts at
   360 px. The width in px persists per browser (`dv.explore.split`) when a resize ends; a
   stored value that is not a finite number is ignored and one outside the range is clamped.
-  In a narrower page area the panes stack and the handle is not shown.
+  In a narrower page area the panes stack and the handle is not shown; an editor collapsed
+  on a wide page is restored when the page area narrows, since the stacked layout has no
+  handle to restore it with.
 - AC9 (query history, B-064): each run records its data source, path, format, row limit
   and JSON options (the same fields as the URL, AC6; never results) at the head of a
   per-browser list (`dv.explore.history`), newest first, without duplicates, capped at 20
