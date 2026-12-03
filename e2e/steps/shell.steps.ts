@@ -66,7 +66,15 @@ Then("the page has no serious or critical accessibility violations", async ({ pa
   const blocking = results.violations.filter(
     (v) => v.impact === "serious" || v.impact === "critical",
   );
-  expect(blocking.map((v) => `${v.id}: ${v.help} (${String(v.nodes.length)} nodes)`)).toEqual([]);
+  // Name each failing node, so a CI-only failure can be traced without the HTML report.
+  expect(
+    blocking.map(
+      (v) =>
+        `${v.id}: ${v.help} (${String(v.nodes.length)} nodes: ${v.nodes
+          .map((n) => `${n.target.join(" ")} ${n.html.slice(0, 120)}`)
+          .join(" | ")})`,
+    ),
+  ).toEqual([]);
 });
 
 Then("I do not see the text {string}", async ({ page }, text: string) => {
