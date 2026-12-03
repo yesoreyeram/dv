@@ -71,7 +71,7 @@ Then("the page has no serious or critical accessibility violations", async ({ pa
     blocking.map(
       (v) =>
         `${v.id}: ${v.help} (${String(v.nodes.length)} nodes: ${v.nodes
-          .map((n) => `${n.target.join(" ")} ${n.html.slice(0, 120)}`)
+          .map((n) => `${n.target.join(" ")}: ${n.failureSummary ?? ""}`)
           .join(" | ")})`,
     ),
   ).toEqual([]);
