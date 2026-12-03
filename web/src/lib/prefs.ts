@@ -128,7 +128,7 @@ export function useSingleKeyShortcuts(): boolean {
 
 /* ---------- Explore splitter (FR-018 AC8) ---------- */
 
-export const SPLIT = { min: 280, max: 640, default: 360, step: 16 } as const;
+export const SPLIT = { min: 280, max: 640, default: 360 } as const;
 
 export function getSplit(): number {
   return readNumber(PREF_KEYS.split, SPLIT.min, SPLIT.max) ?? SPLIT.default;

@@ -66,6 +66,16 @@ Then("no Content Security Policy violations were reported", async ({ page }) => 
   expect(consoleViolations.get(page) ?? []).toEqual([]);
 });
 
+// NFR-MAINT-010 AC3: UI SDK adds its CSS as constructed style sheets, never <style> elements.
+Then("UI SDK styles were added without a style element", async ({ page }) => {
+  const sheets = await page.evaluate(() => ({
+    styleElements: document.querySelectorAll('style[id^="ui-sdk-"]').length,
+    adopted: document.adoptedStyleSheets.length,
+  }));
+  expect(sheets.styleElements).toBe(0);
+  expect(sheets.adopted).toBeGreaterThan(0);
+});
+
 When("a page script injects an inline script element", async ({ page }) => {
   await page.evaluate(() => {
     const s = document.createElement("script");

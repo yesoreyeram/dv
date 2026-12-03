@@ -1,10 +1,10 @@
-import { Slot } from "@radix-ui/react-slot";
+import { Button as ButtonPrimitive } from "@ui-sdk/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 data-pending:cursor-progress [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -24,10 +24,17 @@ export const buttonVariants = cva(
   },
 );
 
-export type ButtonProps = ComponentProps<"button"> &
-  VariantProps<typeof buttonVariants> & { asChild?: boolean };
+type PrimitiveProps = ComponentProps<typeof ButtonPrimitive>;
 
-export function Button({ className, variant, size, asChild = false, ...props }: ButtonProps) {
-  const Comp = asChild ? Slot : "button";
-  return <Comp className={cn(buttonVariants({ variant, size }), className)} {...props} />;
+export type ButtonProps = Omit<PrimitiveProps, "className"> &
+  VariantProps<typeof buttonVariants> & { className?: string };
+
+/**
+ * UI SDK Button (NFR-MAINT-010) in the app's variants. Pass `render={<Link … />}` for a
+ * link that looks like a button; an async `onClick` keeps it pending until it settles.
+ */
+export function Button({ className, variant, size, ...props }: ButtonProps) {
+  return (
+    <ButtonPrimitive className={cn(buttonVariants({ variant, size }), className)} {...props} />
+  );
 }

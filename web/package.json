@@ -14,8 +14,9 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@radix-ui/react-slot": "1.5.0",
     "@tanstack/react-query": "5.108.4",
+    "@ui-sdk/core": "0.1.0-beta.23",
+    "@ui-sdk/react": "0.1.0-beta.23",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
     "lucide-react": "1.82.0",

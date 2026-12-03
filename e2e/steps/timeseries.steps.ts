@@ -6,13 +6,10 @@ const plot = (page: Page) => page.getByRole("group", { name: "Chart plot" });
 const legend = (page: Page) => page.getByRole("list", { name: "Series" });
 
 When("I choose the visualization {string}", async ({ page }, name: string) => {
-  // The radio is visually hidden inside its label (a segmented control), so click the label
-  // the way a pointer user does, then confirm the radio took the change.
-  await page
-    .locator("label")
-    .filter({ has: page.getByRole("radio", { name }) })
-    .click();
-  await expect(page.getByRole("radio", { name })).toBeChecked();
+  // A UI SDK Segmented Control (NFR-MAINT-010): each item is a radio button.
+  const item = page.getByRole("radio", { name });
+  await item.click();
+  await expect(item).toBeChecked();
 });
 
 Then("the visualization {string} is selected", async ({ page }, name: string) => {

@@ -107,20 +107,48 @@ Feature: Explore data from a provisioned source
     When I press Run
     Then the result region shows no hidden columns
 
-  @FR-018 @NFR-A11Y-006
+  @FR-018 @NFR-A11Y-006 @NFR-MAINT-010
   Scenario: Resize the query editor with the keyboard and keep the width
     Given I open the app at "/explore"
     Then the query editor is 360 pixels wide
+    And the splitter is a pointer target at least 24 pixels wide
     When I focus the splitter
     And I press "ArrowRight"
-    Then the query editor is 376 pixels wide
+    Then the query editor is wider than 360 pixels
     When I press "End"
     Then the query editor is 640 pixels wide
     When I reload the page
     Then the query editor is 640 pixels wide
     When I focus the splitter
+    And I press "ArrowLeft"
+    Then the query editor is narrower than 640 pixels
+
+  @FR-018 @NFR-A11Y-006 @NFR-MAINT-010
+  Scenario: Collapse and restore the query editor from the splitter
+    Given I open the app at "/explore"
+    When I focus the splitter
     And I press "Enter"
+    Then the query editor is collapsed
+    When I press "Enter"
     Then the query editor is 360 pixels wide
+    When I press "Home"
+    Then the query editor is collapsed
+
+  @FR-018 @NFR-A11Y-005 @NFR-MAINT-010
+  Scenario Outline: A collapsed editor comes back when the page narrows to the stacked layout
+    Given I open the app at "/explore"
+    When I focus the splitter
+    And I press "Enter"
+    Then the query editor is collapsed
+    When the viewport is <width> by 844 pixels
+    Then the query editor is shown
+    And the splitter is not shown
+
+    # 900 px leaves a page area between 624 and 768 px (13 px × 48 and 16 px × 48).
+    Examples:
+      | width |
+      | 390   |
+      | 900   |
 
   @FR-018
   Scenario: Drag the splitter

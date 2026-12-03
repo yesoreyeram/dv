@@ -60,13 +60,26 @@ Then("the page has no serious or critical accessibility violations", async ({ pa
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // Let data-driven content settle so it is included in the scan.
   await page.waitForLoadState("networkidle");
+  // Scan the resting layout: an earlier click can leave content scrolled under the sticky
+  // top bar, which axe reports as an obscured target although nothing is wrong with it.
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();
   const blocking = results.violations.filter(
     (v) => v.impact === "serious" || v.impact === "critical",
   );
-  expect(blocking.map((v) => `${v.id}: ${v.help} (${String(v.nodes.length)} nodes)`)).toEqual([]);
+  // Name each failing node, so a CI-only failure can be traced without the HTML report.
+  expect(
+    blocking.map(
+      (v) =>
+        `${v.id}: ${v.help} (${String(v.nodes.length)} nodes: ${v.nodes
+          .map((n) => `${n.target.join(" ")}: ${n.failureSummary ?? ""}`)
+          .join(" | ")})`,
+    ),
+  ).toEqual([]);
 });
 
 Then("I do not see the text {string}", async ({ page }, text: string) => {

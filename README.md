@@ -17,7 +17,7 @@ lets users build queries, panels and dashboards.
   per-client rate limiting, server timeouts, graceful shutdown). See
   [ADR-0001](docs/adr/0001-architecture-and-repository-layout.md).
 - **Web UI** (`web/`): React 19 + TypeScript (strict), Vite, Tailwind CSS v4,
-  shadcn/ui-style components, TanStack Query, React Router.
+  [UI SDK](https://ui-sdk.dev) components styled with Tailwind (ADR-0009), TanStack Query, React Router.
 - **Plugin model** for sources and formats ([ADR-0002](docs/adr/0002-data-source-plugin-model.md))
   feeding a columnar data-frame model ([ADR-0003](docs/adr/0003-data-frame-model.md)).
 - **Security model**: [ADR-0004](docs/adr/0004-security-model.md),

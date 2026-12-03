@@ -1,3 +1,6 @@
+/* UI SDK behaviour CSS lives in this layer; declared first so every app style wins (ADR-0009). */
+@layer ui-sdk;
+
 @import "tailwindcss";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
@@ -124,6 +127,9 @@
   }
   html {
     color-scheme: light;
+    /* Anything scrolled into view (focus, links, find) stops below the sticky top bar
+       (WCAG 2.4.11 Focus Not Obscured). */
+    scroll-padding-top: calc(var(--topbar-height) + 0.5rem);
   }
   html[data-theme="dark"] {
     color-scheme: dark;
@@ -146,31 +152,6 @@
     *::after {
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
-    }
-  }
-}
-
-@layer components {
-  /* Explore workspace (FR-018 AC8): the editor and the result stack until the page area is
-     48rem wide, then sit side by side with the splitter between them. The editor takes the
-     stored width but always leaves 20rem for the result. */
-  .explore-split {
-    display: grid;
-    gap: 0.75rem;
-  }
-  .explore-splitter {
-    display: none;
-  }
-  @container (min-width: 48rem) {
-    .explore-split {
-      gap: 0;
-      grid-template-columns:
-        min(var(--split, 360px), calc(100% - 20.75rem))
-        0.75rem
-        minmax(0, 1fr);
-    }
-    .explore-splitter {
-      display: flex;
     }
   }
 }

@@ -49,7 +49,7 @@ export const en = {
   "shortcuts.sidebar": "Collapse or expand the sidebar",
   "shortcuts.help": "Show keyboard shortcuts",
   "shortcuts.run": "Run the query",
-  "shortcuts.resize": "Resize the query editor (on the splitter)",
+  "shortcuts.resize": "Resize or collapse the query editor (on the splitter)",
   "shortcuts.or": "or",
   "shortcuts.then": "then",
   "shortcuts.singleKeys": "Single-key shortcuts",

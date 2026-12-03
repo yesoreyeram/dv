@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { readQueryOutcome } from "@/lib/api";
 import { readHistory, recordQuery } from "@/lib/history";
 import { PREF_KEYS } from "@/lib/prefs";
-import { defaultResponder, renderApp, type Responder } from "@/test/render";
+import { chooseOption, defaultResponder, renderApp, type Responder } from "@/test/render";
 
 const sources = {
   datasources: [
@@ -74,10 +74,10 @@ describe("Explore page (FR-018)", () => {
       }),
     );
     const ds = await screen.findByRole("combobox", { name: "Data source" });
-    expect(ds).toHaveValue("samples");
-    await user.selectOptions(ds, "logs");
+    expect(ds).toHaveTextContent("Sample files");
+    await chooseOption(user, "Data source", "Logs");
     await user.type(screen.getByRole("textbox", { name: "Path" }), "sales.csv");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Format" }), "csv");
+    await chooseOption(user, "Format", "CSV");
     await user.type(screen.getByRole("textbox", { name: "Row limit" }), "10");
     await user.click(screen.getByRole("button", { name: "Run query" }));
     expect(await screen.findByRole("table", { name: "sales.csv, 2 rows" })).toBeInTheDocument();
@@ -181,7 +181,7 @@ describe("Explore page (FR-018)", () => {
     ]);
 
     // An explicit CSV format hides the JSON options and sends none.
-    await user.selectOptions(screen.getByRole("combobox", { name: "Format" }), "csv");
+    await chooseOption(user, "Format", "CSV");
     expect(screen.queryByRole("textbox", { name: "Rows path" })).toBeNull();
   });
 
@@ -236,7 +236,9 @@ describe("Explore page (FR-018)", () => {
 
   it("restores the form from the URL without running it, and ignores unknown sources (AC6)", async () => {
     const { fetchMock } = renderApp("/explore?ds=nope&path=hosts.tsv&maxRows=2", responder(ok));
-    expect(await screen.findByRole("combobox", { name: "Data source" })).toHaveValue("samples");
+    expect(await screen.findByRole("combobox", { name: "Data source" })).toHaveTextContent(
+      "Sample files",
+    );
     expect(screen.getByRole("textbox", { name: "Path" })).toHaveValue("hosts.tsv");
     expect(screen.getByRole("textbox", { name: "Row limit" })).toHaveValue("2");
     expect(screen.getByTestId("explore-empty")).toBeInTheDocument();
@@ -452,33 +454,31 @@ describe("readQueryOutcome (FR-018 AC5)", () => {
 });
 
 describe("Explore workspace: splitter and result states (FR-018 AC8, AC10)", () => {
-  it("resizes the editor from the keyboard and remembers the width (AC8)", async () => {
-    const user = userEvent.setup();
-    const first = renderApp("/explore", responder(ok));
-    const sep = await screen.findByRole("separator", { name: "Resize query editor" });
-    const editor = screen.getByTestId("explore-editor");
-    expect(sep).toHaveAttribute("aria-controls", editor.id);
-    expect(sep).toHaveAttribute("aria-valuenow", "360");
-    expect(editor.parentElement?.style.getPropertyValue("--split")).toBe("360px");
-    sep.focus();
-    await user.keyboard("{ArrowRight}");
-    expect(sep).toHaveAttribute("aria-valuenow", "376");
-    expect(editor.parentElement?.style.getPropertyValue("--split")).toBe("376px");
-    expect(window.localStorage.getItem(PREF_KEYS.split)).toBe("376");
-    first.unmount();
+  // jsdom has no layout, so sizes in px, drags and keys are covered in explore.feature;
+  // here: the UI SDK window splitter is wired to the editor and seeded from storage.
+  const editorPanel = () =>
+    screen.getByTestId("explore-editor").closest<HTMLElement>('[data-slot="resizable-panel"]');
 
+  it("names the splitter and points it at the editor panel (AC8)", async () => {
     renderApp("/explore", responder(ok));
-    expect(await screen.findByRole("separator")).toHaveAttribute("aria-valuenow", "376");
+    const sep = await screen.findByRole("separator", { name: "Resize query editor" });
+    const panel = editorPanel();
+    expect(panel).not.toBeNull();
+    expect(sep).toHaveAttribute("aria-controls", panel?.id);
+    expect(sep).toHaveAttribute("tabindex", "0");
+    expect(panel?.getAttribute("style")).toContain("360px");
   });
 
   it.each([
-    ["not a number", "wide", "360"],
-    ["too large", "5000", "640"],
-    ["too small", "-1", "280"],
-  ])("handles a stored width that is %s", async (_, stored, want) => {
+    ["a stored width", "500", "500px"],
+    ["a width that is not a number", "wide", "360px"],
+    ["a width that is too large", "5000", "640px"],
+    ["a width that is too small", "-1", "280px"],
+  ])("starts the editor from %s", async (_, stored, want) => {
     window.localStorage.setItem(PREF_KEYS.split, stored);
     renderApp("/explore", responder(ok));
-    expect(await screen.findByRole("separator")).toHaveAttribute("aria-valuenow", want);
+    await screen.findByRole("separator", { name: "Resize query editor" });
+    expect(editorPanel()?.getAttribute("style")).toContain(want);
   });
 
   it("shows an empty state with the shortcut, then a skeleton while running (AC10)", async () => {
@@ -567,6 +567,8 @@ describe("Explore query history (FR-018 AC9, NFR-SEC-019)", () => {
     expect(panel).toHaveAccessibleName("Recent queries");
 
     const rows = within(panel).getAllByTestId("history-entry");
+    // Each entry is a UI SDK Button (NFR-MAINT-010).
+    for (const row of rows) expect(row).toHaveAttribute("data-slot", "button");
     expect(rows.map((r) => within(r).getByTestId("history-path").textContent)).toEqual([
       "<img src=x onerror=alert(1)>.csv",
       "old.tsv",
@@ -585,8 +587,8 @@ describe("Explore query history (FR-018 AC9, NFR-SEC-019)", () => {
     await waitFor(() => {
       expect(screen.getByRole("textbox", { name: "Path" })).toHaveValue("app.csv");
     });
-    expect(screen.getByRole("combobox", { name: "Data source" })).toHaveValue("logs");
-    expect(screen.getByRole("combobox", { name: "Format" })).toHaveValue("csv");
+    expect(screen.getByRole("combobox", { name: "Data source" })).toHaveTextContent("Logs");
+    expect(screen.getByRole("combobox", { name: "Format" })).toHaveTextContent("CSV");
     expect(screen.getByRole("textbox", { name: "Row limit" })).toHaveValue("7");
     expect(screen.getByTestId("explore-empty")).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([p]) => p === "/api/v1/query")).toBe(false);
@@ -602,7 +604,7 @@ describe("Explore query history (FR-018 AC9, NFR-SEC-019)", () => {
     await waitFor(() => {
       expect(screen.getByRole("textbox", { name: "Path" })).toHaveValue("old.tsv");
     });
-    expect(screen.getByRole("combobox", { name: "Data source" })).toHaveValue("samples");
+    expect(screen.getByRole("combobox", { name: "Data source" })).toHaveTextContent("Sample files");
   });
 
   it("keeps a result on screen when a run updates the URL (no remount)", async () => {

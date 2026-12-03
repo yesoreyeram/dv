@@ -430,3 +430,18 @@ Each automated run appends an entry: date/time (UTC), plan, what shipped, PR lin
 - Evidence: `go test -race ./...` all ok (Go 1.25.1 locally with a temp modfile; proxy.golang.org is blocked here, modules fetched direct from GitHub); repo BDD 96/96 scenarios, 462 steps; golangci-lint 2.5.0 (local) only flags gofmt (fixed) and a pre-existing nolintlint difference from the CI 2.15.0 version; ESLint clean; Vitest 337/337; `pnpm audit --prod` clean; mutation checks confirm the new scenarios fail without the change; `dv-automerge` against a fake GitHub that replays #30 skips on main and merges on this branch.
 - Next: after merge, Dependabot should close #26 on its next run (if not, the owner can close it). Then B-088 connector catalogue, B-089 OAuth2.
 - 2026-12-02 ~20:55 UTC follow-up: CI's `Web` job failed on this PR's head (caf034a). The cause was `pnpm audit --audit-level moderate`: new advisories on dev-only tooling deps, unrelated to the diff and failing every PR. They were `cross-spawn` <7.1.0 (critical, via eslint) and `minimatch` 11.0.0–11.0.7 (GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75, via typescript-eslint). The old scoped override pinned `minimatch` to the now-vulnerable 11.0.3; `typescript-estree` 8.74.0 already allows `^11.0.1`, so the override is removed as SECURITY.md says, and the lockfile resolves `minimatch` 11.0.10 and `cross-spawn` 7.1.2. Both `pnpm audit` gates are clean; ESLint (web and e2e), tsc and Vitest 337/337 pass.
+
+## 2026-12-02 ~20:15–21:10 UTC — owner request: build frontend components on UI SDK (PR from `feat/ui-sdk-migration`)
+- Request (live, from the owner): use https://ui-sdk.dev for every frontend component, document it, and migrate the existing components.
+- Research: UI SDK (Vercel Labs, Apache-2.0, `@ui-sdk/react` + `@ui-sdk/core` 0.1.0-beta.23) is a headless behaviour library with 55 React components, docs shipped in the package, an agent skill and test helpers. Under a strict CSP it needs `<meta property="csp-nonce">` without a nonce, so it uses constructed style sheets. Findings are in ADR-0009 and `docs/frontend/COMPONENTS.md`.
+- Requirements first (e1abcc3): NFR-MAINT-010 AC1–AC6, FR-008 AC1/AC2 (Escape clears the search first; no Home/End in the palette list), FR-018 AC8 (percent `aria-valuenow`, 2 %/10 % steps, Enter/Home collapse the editor), ADR-0009, scenarios in `workspace.feature`, `explore.feature` and `csp.feature`.
+- Shipped:
+  - Wrappers in `web/src/components/ui/`: button, dialog, command, field, input/textarea, select, checkbox, switch, segmented-control, tabs, popover, resizable.
+  - Removed: the hand-rolled modal and splitter, and `@radix-ui/react-slot`.
+  - ESLint fails on hand-written widget roles and on `@ui-sdk/react` imports outside the wrappers.
+  - Vitest setup has UI SDK's jsdom stubs and `__UI_SDK_STRICT__`.
+  - Docs: `AGENTS.md`/`CLAUDE.md`; vendored skill in `.claude/skills/ui-sdk/`; CONTRIBUTING, README.
+- Also cherry-picked the audit fix from #37 (`cross-spawn`/`minimatch` advisories).
+- Evidence: Vitest 333/333 (coverage 96.9 % lines); UI BDD 77/77 in Chromium, including axe, CSP and the new scenarios; ESLint, tsc and Prettier clean; both `pnpm audit` gates clean; initial JS 227 KB gzip (was 132 KB; budget 250 KB).
+- Not done: Tooltip, Toast and Menu have no current use site that is a hand-rolled widget (B-106). Bundle growth should be won back with route-level splitting (B-106).
+- #37 merged at 20:57 UTC; `main` was merged into this branch (only RUNLOG and BACKLOG conflicted; both sides' entries were kept).
