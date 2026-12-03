@@ -14,7 +14,12 @@ export function SegmentedControl({
 }: WithClass<ComponentProps<typeof SegmentedControlPrimitive>>) {
   return (
     <SegmentedControlPrimitive
-      className={cn("inline-flex rounded-md border bg-muted p-0.5", className)}
+      // UI SDK's hidden native radios (for forms) sit at the control's corner and overlap the
+      // first item, which axe counts as an obscured target (WCAG 2.5.8); they need no box.
+      className={cn(
+        "inline-flex rounded-md border bg-muted p-0.5 [&>[data-slot=segmented-control-input]]:hidden",
+        className,
+      )}
       {...props}
     />
   );
