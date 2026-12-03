@@ -60,6 +60,11 @@ Then("the page has no serious or critical accessibility violations", async ({ pa
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // Let data-driven content settle so it is included in the scan.
   await page.waitForLoadState("networkidle");
+  // Scan the resting layout: an earlier click can leave content scrolled under the sticky
+  // top bar, which axe reports as an obscured target although nothing is wrong with it.
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
     .analyze();

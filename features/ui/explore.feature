@@ -135,14 +135,20 @@ Feature: Explore data from a provisioned source
     Then the query editor is collapsed
 
   @FR-018 @NFR-A11Y-005 @NFR-MAINT-010
-  Scenario: A collapsed editor comes back when the page narrows to the stacked layout
+  Scenario Outline: A collapsed editor comes back when the page narrows to the stacked layout
     Given I open the app at "/explore"
     When I focus the splitter
     And I press "Enter"
     Then the query editor is collapsed
-    When the viewport is 390 by 844 pixels
+    When the viewport is <width> by 844 pixels
     Then the query editor is shown
     And the splitter is not shown
+
+    # 900 px leaves a page area between 624 and 768 px (13 px × 48 and 16 px × 48).
+    Examples:
+      | width |
+      | 390   |
+      | 900   |
 
   @FR-018
   Scenario: Drag the splitter

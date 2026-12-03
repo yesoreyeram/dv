@@ -127,6 +127,9 @@
   }
   html {
     color-scheme: light;
+    /* Anything scrolled into view (focus, links, find) stops below the sticky top bar
+       (WCAG 2.4.11 Focus Not Obscured). */
+    scroll-padding-top: calc(var(--topbar-height) + 0.5rem);
   }
   html[data-theme="dark"] {
     color-scheme: dark;

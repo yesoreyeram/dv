@@ -263,7 +263,9 @@ function QueryForm({ sources }: { sources: DataSourceSummary[] }) {
     const el = splitRef.current;
     if (!el) return;
     const observer = new ResizeObserver(() => {
-      const stacked = el.clientWidth < 48 * parseFloat(getComputedStyle(el).fontSize);
+      // `rem` follows the root font size, not the 13 px the container inherits.
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const stacked = el.clientWidth < 48 * rem;
       if (stacked && layout.isCollapsed(editorId)) layout.expand(editorId);
     });
     observer.observe(el);
