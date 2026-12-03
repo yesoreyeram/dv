@@ -111,6 +111,7 @@ Feature: Explore data from a provisioned source
   Scenario: Resize the query editor with the keyboard and keep the width
     Given I open the app at "/explore"
     Then the query editor is 360 pixels wide
+    And the splitter is a pointer target at least 24 pixels wide
     When I focus the splitter
     And I press "ArrowRight"
     Then the query editor is wider than 360 pixels

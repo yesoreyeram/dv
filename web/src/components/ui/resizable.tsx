@@ -29,7 +29,7 @@ export function ResizablePanel({
   return <ResizablePanelPrimitive className={cn("min-w-0", className)} {...props} />;
 }
 
-/** A thin line with a grip; it widens and takes the primary colour on hover, drag or focus. */
+/** A thin line with a grip in a 24 px wide target (WCAG 2.5.8, NFR-A11Y-006 AC3); it widens and takes the primary colour on hover, drag or focus. */
 export function ResizableHandle({
   className,
   ...props
@@ -37,7 +37,7 @@ export function ResizableHandle({
   return (
     <ResizableHandlePrimitive
       className={cn(
-        "group relative flex w-3 cursor-col-resize justify-center focus-visible:outline-none",
+        "group relative flex w-6 cursor-col-resize justify-center focus-visible:outline-none",
         className,
       )}
       {...props}

@@ -112,6 +112,15 @@ Then("the query editor is narrower than {int} pixels", async ({ page }, width: n
   await expect.poll(() => editorWidth(page)).toBeLessThan(width);
 });
 
+// NFR-A11Y-006 AC3 (WCAG 2.5.8): the handle itself is the 24 px target, not just its spacing.
+Then(
+  "the splitter is a pointer target at least {int} pixels wide",
+  async ({ page }, min: number) => {
+    const box = await splitter(page).boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(min);
+  },
+);
+
 Then("the query editor is shown", async ({ page }) => {
   await expect(page.getByTestId("explore-editor")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Path" })).toBeEditable();
