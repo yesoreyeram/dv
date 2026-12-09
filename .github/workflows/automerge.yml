@@ -4,7 +4,11 @@
 # - `workflow_run` always runs this file and the bot from the default branch, so a pull
 #   request cannot change what merges it; the checkout below is the default branch,
 #   never the PR head, and no PR code runs.
-# - Token scoped to merging only; every rule lives in internal/automerge (unit + BDD tested).
+# - Token scoped to merging, plus `actions: write` to start CI on the default branch after a
+#   merge (merges made with this token start no workflows; NFR-MAINT-006 AC9). Every rule
+#   lives in internal/automerge (unit + BDD tested).
+# - Only a branch that contains the current default branch is merged, so CI tested the
+#   exact tree that lands (NFR-MAINT-006 AC8).
 # - The bot re-checks every check run on the head SHA and pins the merge to that SHA.
 #
 # Owner settings: repository variable DV_AUTOMERGE_AUTHORS overrides the allow-list,
@@ -33,6 +37,7 @@ jobs:
       contents: write
       pull-requests: write
       checks: read
+      actions: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,5 +53,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DV_AUTOMERGE_AUTHORS: ${{ vars.DV_AUTOMERGE_AUTHORS || 'yesoreyeram,dependabot[bot]' }}
           DV_AUTOMERGE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          DV_AUTOMERGE_DISPATCH: ci.yml
           DV_AUTOMERGE_METHOD: squash
           DV_AUTOMERGE_DRY_RUN: ${{ vars.DV_AUTOMERGE_DRY_RUN || 'false' }}

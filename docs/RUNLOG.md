@@ -445,3 +445,17 @@ Each automated run appends an entry: date/time (UTC), plan, what shipped, PR lin
 - Evidence: Vitest 333/333 (coverage 96.9 % lines); UI BDD 77/77 in Chromium, including axe, CSP and the new scenarios; ESLint, tsc and Prettier clean; both `pnpm audit` gates clean; initial JS 227 KB gzip (was 132 KB; budget 250 KB).
 - Not done: Tooltip, Toast and Menu have no current use site that is a hand-rolled widget (B-106). Bundle growth should be won back with route-level splitting (B-106).
 - #37 merged at 20:57 UTC; `main` was merged into this branch (only RUNLOG and BACKLOG conflicted; both sides' entries were kept).
+
+## 2026-12-09 ~20:00 UTC — `main` lockfile broken by merge skew; merge bot hardened (PR from `fix/lockfile-merge-skew`)
+- Triage: no open issues; the only open PR was Dependabot #43 (`@ui-sdk/core` beta.24), green but `dirty`, with Dependabot saying it "can't parse your pnpm-lock.yaml". Reproduced on `main` (10dd116): `pnpm install --frozen-lockfile` fails with `ERR_PNPM_BROKEN_LOCKFILE … duplicated mapping key (2251:3)`. #40, #41 and #42 each added the same `@babel/code-frame@7.29.17` snapshot and their squash merges stacked it three times; #42 also left `@ui-sdk/react` beta.24 over `@ui-sdk/core` beta.23 (peer `^0.1.0-beta.24`). Every new PR would go red, so this came before feature work.
+- Why unseen: merges made with the workflow `GITHUB_TOKEN` start no workflows, so `push` CI on `main` has not run since 2026-11-25.
+- Research: `docs/research/REPO_AUTOMATION.md` "Merge skew" (branch protection up-to-date rule, merge queue, bors, Mergify/Kodiak, Renovate `rebaseWhen`).
+- Requirements first (12894b9): NFR-MAINT-006 AC8/AC9, NFR-MAINT-008 AC5, F-09 rows, scenarios in `automerge.feature` and `toolchain.feature`.
+- Shipped:
+  - `pnpm-lock.yaml` repaired (duplicates removed by hand, no other churn) and `@ui-sdk/core` 0.1.0-beta.24, superseding #43.
+  - Merge bot: skips a PR whose head is behind `main` (compare API; refuses to decide if the comparison fails), and dispatches `CI` on `main` after each merge (`actions: write`; `DV_AUTOMERGE_DISPATCH`, default `ci.yml`, `none` disables).
+  - Dependabot `ui-sdk` group; `check-toolchain.sh` fails when the two UI SDK pins differ or the group is removed.
+  - Backlog: B-085/B-086/B-087/B-105 marked done; B-107 added.
+- Evidence: `go test -race ./...` all ok (local Go 1.24.7 with a temp modfile; proxy.golang.org is blocked here); repo BDD 107/107 scenarios, 575 steps; removing the behind check fails the new scenarios; golangci-lint clean apart from the known local-vs-CI `nolintlint` difference; ESLint, tsc, Prettier clean; Vitest 333/333; `pnpm audit --prod` clean; UI BDD 79/79 in Chromium (axe, CSP); bundle 228.5 KB gzip.
+- Not done: behind PRs are not updated by the bot (a push with `GITHUB_TOKEN` would not start CI); Dependabot rebases its own, the scheduled run rebases its own. Older backlog rows still marked "In review" for merged work were not audited this run.
+- Next: B-088 connector catalogue, B-089 OAuth2.

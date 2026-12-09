@@ -49,6 +49,7 @@ func TestDecideSkips(t *testing.T) {
 		{"empty run sha", func(r *Run, p *PullRequest, _ *[]CheckRun) { r.HeadSHA = ""; p.HeadSHA = "" }, "head moved"},
 		{"conflict", func(_ *Run, p *PullRequest, _ *[]CheckRun) { p.Mergeable = ptr(false) }, "conflict"},
 		{"no checks", func(_ *Run, _ *PullRequest, c *[]CheckRun) { *c = nil }, "no check runs"},
+		{"behind base", func(_ *Run, p *PullRequest, _ *[]CheckRun) { p.BehindBy = 3 }, "3 commits behind \"main\""},
 		{"pending check", func(_ *Run, _ *PullRequest, c *[]CheckRun) {
 			*c = append(*c, CheckRun{Name: "e2e", Status: "in_progress"})
 		}, "check run"},

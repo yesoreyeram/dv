@@ -1,8 +1,15 @@
 package bdd
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/cucumber/godog"
@@ -38,6 +45,15 @@ type mergeWorld struct {
 	pr       automerge.PullRequest
 	checks   []automerge.CheckRun
 	decision automerge.Decision
+
+	// Runner scenarios (NFR-MAINT-006 AC8/AC9) talk to a fake GitHub.
+	compareFails  bool
+	dispatchFails bool
+	ranRunner     bool
+	runErr        error
+	mu            sync.Mutex
+	mergeCalls    int
+	dispatches    []string
 }
 
 func initializeAutomergeScenario(sc *godog.ScenarioContext) {
@@ -100,17 +116,47 @@ func initializeAutomergeScenario(sc *godog.ScenarioContext) {
 			}
 		})
 
+	sc.Step(`^the pull request is up to date with "([^"]*)"$`, func(string) { w.pr.BehindBy = 0 })
+	sc.Step(`^the pull request is (\d+) commits behind "([^"]*)"$`, func(n int, _ string) { w.pr.BehindBy = n })
+	sc.Step(`^the pull request branch was updated to commit "([^"]*)" containing "([^"]*)"$`, func(sha, _ string) {
+		w.pr.HeadSHA, w.run.HeadSHA, w.pr.BehindBy = sha, sha, 0
+	})
+	sc.Step(`^GitHub cannot compare the pull request with "([^"]*)"$`, func(string) { w.compareFails = true })
+	sc.Step(`^GitHub refuses to dispatch workflows$`, func() { w.dispatchFails = true })
+	sc.Step(`^the merge bot runs against GitHub$`, w.runAgainstFakeGitHub)
+	sc.Step(`^the bot reports an error$`, func() error {
+		if w.runErr == nil {
+			return fmt.Errorf("expected an error from the bot")
+		}
+		return nil
+	})
+	sc.Step(`^the CI workflow was dispatched on "([^"]*)"$`, func(ref string) error {
+		if len(w.dispatches) != 1 || w.dispatches[0] != "ci.yml@"+ref {
+			return fmt.Errorf("dispatches = %v, want [ci.yml@%s]", w.dispatches, ref)
+		}
+		return nil
+	})
+	sc.Step(`^no workflow was dispatched$`, func() error {
+		if len(w.dispatches) != 0 {
+			return fmt.Errorf("unexpected dispatches %v", w.dispatches)
+		}
+		return nil
+	})
+
 	sc.Step(`^the merge bot decides$`, func() {
 		w.decision = automerge.Decide(w.policy, w.run, w.pr, w.checks)
 	})
 	sc.Step(`^the pull request is merged$`, func() error {
 		if !w.decision.Merge {
-			return fmt.Errorf("expected a merge, got skip: %s", w.decision.Reason)
+			return fmt.Errorf("expected a merge, got skip: %s (error: %w)", w.decision.Reason, w.runErr)
+		}
+		if w.ranRunner && w.mergeCalls != 1 {
+			return fmt.Errorf("expected one merge call, got %d", w.mergeCalls)
 		}
 		return nil
 	})
 	sc.Step(`^the pull request is not merged$`, func() error {
-		if w.decision.Merge {
+		if w.decision.Merge || w.mergeCalls != 0 {
 			return fmt.Errorf("expected a skip, got merge")
 		}
 		return nil
@@ -127,4 +173,83 @@ func initializeAutomergeScenario(sc *godog.ScenarioContext) {
 		}
 		return nil
 	})
+}
+
+// runAgainstFakeGitHub runs the real Runner against an in-process fake of the GitHub
+// endpoints it calls, built from the scenario's pull request and check runs.
+func (w *mergeWorld) runAgainstFakeGitHub() error {
+	w.ranRunner = true
+	repo, pr := w.policy.Repo, w.pr
+	labels := []map[string]string{}
+	for _, l := range pr.Labels {
+		labels = append(labels, map[string]string{"name": l})
+	}
+	checks := []map[string]string{}
+	for _, c := range w.checks {
+		checks = append(checks, map[string]string{"name": c.Name, "status": c.Status, "conclusion": c.Conclusion, "completed_at": c.CompletedAt})
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		rw.Header().Set("Content-Type", "application/json")
+		p := r.URL.Path
+		switch {
+		case r.Method == http.MethodGet && p == fmt.Sprintf("/repos/%s/pulls/%d", repo, pr.Number):
+			_ = json.NewEncoder(rw).Encode(map[string]any{
+				"number": pr.Number, "state": pr.State, "draft": pr.Draft, "mergeable": pr.Mergeable,
+				"user":   map[string]any{"login": pr.Author},
+				"head":   map[string]any{"sha": pr.HeadSHA, "repo": map[string]any{"full_name": pr.HeadRepo}},
+				"base":   map[string]any{"ref": pr.BaseRef},
+				"labels": labels,
+			})
+		case r.Method == http.MethodGet && p == fmt.Sprintf("/repos/%s/compare/%s...%s", repo, w.policy.DefaultBranch, pr.HeadSHA):
+			if w.compareFails {
+				rw.WriteHeader(http.StatusInternalServerError)
+				_, _ = io.WriteString(rw, `{"message":"Server Error"}`)
+				return
+			}
+			_ = json.NewEncoder(rw).Encode(map[string]any{"status": "ahead", "behind_by": pr.BehindBy, "ahead_by": 1})
+		case r.Method == http.MethodGet && p == fmt.Sprintf("/repos/%s/commits/%s/check-runs", repo, pr.HeadSHA):
+			_ = json.NewEncoder(rw).Encode(map[string]any{"total_count": len(checks), "check_runs": checks})
+		case r.Method == http.MethodPut && p == fmt.Sprintf("/repos/%s/pulls/%d/merge", repo, pr.Number):
+			w.mergeCalls++
+			_ = json.NewEncoder(rw).Encode(map[string]any{"merged": true, "message": "merged"})
+		case r.Method == http.MethodPost && strings.HasPrefix(p, fmt.Sprintf("/repos/%s/actions/workflows/", repo)):
+			if w.dispatchFails {
+				rw.WriteHeader(http.StatusForbidden)
+				_, _ = io.WriteString(rw, `{"message":"Resource not accessible by integration"}`)
+				return
+			}
+			var body struct {
+				Ref string `json:"ref"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			wf := strings.TrimSuffix(strings.TrimPrefix(p, fmt.Sprintf("/repos/%s/actions/workflows/", repo)), "/dispatches")
+			w.dispatches = append(w.dispatches, wf+"@"+body.Ref)
+			rw.WriteHeader(http.StatusNoContent)
+		default:
+			rw.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(rw, `{"message":"Not Found"}`)
+		}
+	}))
+	defer srv.Close()
+
+	var ev automerge.Event
+	ev.WorkflowRun.Conclusion, ev.WorkflowRun.Event, ev.WorkflowRun.HeadSHA = w.run.Conclusion, w.run.Event, w.run.HeadSHA
+	ev.WorkflowRun.PullRequests = append(ev.WorkflowRun.PullRequests, struct {
+		Number int `json:"number"`
+	}{pr.Number})
+	r := &automerge.Runner{
+		API: srv.URL, HTTP: srv.Client(), Token: "test-token",
+		Log:              slog.New(slog.DiscardHandler),
+		Policy:           w.policy,
+		DispatchWorkflow: "ci.yml",
+	}
+	out, err := r.Run(context.Background(), ev)
+	w.runErr = err
+	w.decision = automerge.Decision{}
+	if len(out) == 1 {
+		w.decision = out[0].Decision
+	}
+	return nil
 }

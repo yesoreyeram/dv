@@ -206,6 +206,14 @@ func (w *toolchainWorld) pins() (map[string]string, error) {
 		}
 		vars[dep] = string(m[1])
 	}
+	// {ui-sdk/core} and {ui-sdk/react} too (NFR-MAINT-008 AC5).
+	for _, dep := range []string{"ui-sdk/core", "ui-sdk/react"} {
+		m := regexp.MustCompile(`"@` + regexp.QuoteMeta(dep) + `": "([^"]+)"`).FindSubmatch(pkg)
+		if m == nil {
+			return nil, fmt.Errorf("web/package.json has no @%s pin", dep)
+		}
+		vars[dep] = string(m[1])
+	}
 
 	// Builder images are read from the Dockerfile itself: Dependabot may move them ahead
 	// of the pins (NFR-MAINT-007 AC2).
@@ -228,7 +236,7 @@ func (w *toolchainWorld) pins() (map[string]string, error) {
 // expand replaces {name} placeholders with values from vars; unknown names are kept so a
 // typo makes the scenario's text search fail loudly.
 func expand(s string, vars map[string]string) string {
-	return regexp.MustCompile(`\{([a-z.+-]+[0-9]*)\}`).ReplaceAllStringFunc(s, func(m string) string {
+	return regexp.MustCompile(`\{([a-z./+-]+[0-9]*)\}`).ReplaceAllStringFunc(s, func(m string) string {
 		if v, ok := vars[m[1:len(m)-1]]; ok {
 			return v
 		}

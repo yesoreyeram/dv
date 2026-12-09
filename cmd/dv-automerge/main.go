@@ -13,6 +13,8 @@
 //	DV_AUTOMERGE_DEFAULT_BRANCH  defaults to main
 //	DV_AUTOMERGE_METHOD          squash (default), merge or rebase
 //	DV_AUTOMERGE_DRY_RUN         "true" logs decisions without merging
+//	DV_AUTOMERGE_DISPATCH        workflow file started on the default branch after a
+//	                             merge (default ci.yml; "none" disables it)
 package main
 
 import (
@@ -23,6 +25,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"regexp"
 	"syscall"
 	"time"
 
@@ -60,6 +63,9 @@ func run(log *slog.Logger, getenv func(string) string) error {
 	return err
 }
 
+// workflowFile is a bare workflow file name in .github/workflows (no path).
+var workflowFile = regexp.MustCompile(`^[A-Za-z0-9_.-]+\.ya?ml$`)
+
 func configFrom(getenv func(string) string) (*automerge.Runner, error) {
 	repo := getenv("GITHUB_REPOSITORY")
 	if repo == "" {
@@ -83,6 +89,15 @@ func configFrom(getenv func(string) string) (*automerge.Runner, error) {
 	default:
 		return nil, fmt.Errorf("DV_AUTOMERGE_METHOD %q is not squash, merge or rebase", method)
 	}
+	dispatch := getenv("DV_AUTOMERGE_DISPATCH")
+	switch {
+	case dispatch == "":
+		dispatch = "ci.yml"
+	case dispatch == "none":
+		dispatch = ""
+	case !workflowFile.MatchString(dispatch):
+		return nil, fmt.Errorf("DV_AUTOMERGE_DISPATCH %q is not a workflow file name (name.yml)", dispatch)
+	}
 	return &automerge.Runner{
 		API:         api,
 		Token:       getenv("GITHUB_TOKEN"),
@@ -90,5 +105,7 @@ func configFrom(getenv func(string) string) (*automerge.Runner, error) {
 		Policy:      automerge.Policy{Repo: repo, DefaultBranch: branch, Authors: authors},
 		MergeMethod: method,
 		DryRun:      getenv("DV_AUTOMERGE_DRY_RUN") == "true",
+
+		DispatchWorkflow: dispatch,
 	}, nil
 }
