@@ -56,6 +56,10 @@ type Runner struct {
 	MergeMethod string
 	// DryRun logs the decision but never calls the merge endpoint.
 	DryRun bool
+	// DispatchWorkflow is the workflow file (e.g. "ci.yml") started on the default
+	// branch after each merge, because merges made with the workflow token start no
+	// workflows (NFR-MAINT-006 AC9). Empty disables the dispatch.
+	DispatchWorkflow string
 }
 
 // Outcome is what happened to one pull request.
@@ -82,7 +86,9 @@ func (r *Runner) Run(ctx context.Context, ev Event) ([]Outcome, error) {
 		o, err := r.handle(ctx, run, ref.Number)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("pull request #%d: %w", ref.Number, err))
-			continue
+			if !o.Merged { // a merge that happened is reported even when a later step failed
+				continue
+			}
 		}
 		out = append(out, o)
 	}
@@ -96,9 +102,13 @@ func (r *Runner) handle(ctx context.Context, run Run, number int) (Outcome, erro
 		return o, err
 	}
 	var checks []CheckRun
-	// Look up check runs only when every other rule passes (a placeholder green check
-	// stands in for them); the final Decide below re-validates everything.
+	// Look up how far the branch is behind and its check runs only when every other
+	// rule passes (a placeholder green check stands in for them); the final Decide
+	// below re-validates everything.
 	if pre := Decide(r.Policy, run, pr, []CheckRun{{Status: "completed", Conclusion: "success"}}); pre.Merge {
+		if pr.BehindBy, err = r.behindBy(ctx, pr.HeadSHA); err != nil {
+			return o, err
+		}
 		if checks, err = r.checkRuns(ctx, pr.HeadSHA); err != nil {
 			return o, err
 		}
@@ -123,7 +133,41 @@ func (r *Runner) handle(ctx context.Context, run Run, number int) (Outcome, erro
 		return o, nil
 	}
 	r.Log.Info("automerge: merged", "pr", number, "sha", o.Decision.SHA, "method", r.method())
+	if err := r.dispatch(ctx); err != nil {
+		return o, fmt.Errorf("merged, but could not start %s on %s: %w", r.DispatchWorkflow, r.Policy.DefaultBranch, err)
+	}
 	return o, nil
+}
+
+// behindBy asks GitHub how many default-branch commits the head lacks (NFR-MAINT-006
+// AC8). Any failure is returned, so the bot never merges without knowing.
+func (r *Runner) behindBy(ctx context.Context, sha string) (int, error) {
+	var g struct {
+		Status   string `json:"status"`
+		BehindBy *int   `json:"behind_by"`
+	}
+	path := fmt.Sprintf("/repos/%s/compare/%s...%s?per_page=1", r.Policy.Repo,
+		url.PathEscape(r.Policy.DefaultBranch), url.PathEscape(sha))
+	if _, err := r.do(ctx, http.MethodGet, path, nil, &g); err != nil {
+		return 0, err
+	}
+	if g.BehindBy == nil || *g.BehindBy < 0 {
+		return 0, fmt.Errorf("GitHub compare %s...%s: no behind_by in the answer", r.Policy.DefaultBranch, sha)
+	}
+	return *g.BehindBy, nil
+}
+
+// dispatch starts DispatchWorkflow on the default branch (NFR-MAINT-006 AC9).
+func (r *Runner) dispatch(ctx context.Context) error {
+	if r.DispatchWorkflow == "" {
+		return nil
+	}
+	path := fmt.Sprintf("/repos/%s/actions/workflows/%s/dispatches", r.Policy.Repo, url.PathEscape(r.DispatchWorkflow))
+	if _, err := r.do(ctx, http.MethodPost, path, map[string]string{"ref": r.Policy.DefaultBranch}, nil); err != nil {
+		return err
+	}
+	r.Log.Info("automerge: started workflow on the default branch", "workflow", r.DispatchWorkflow, "ref", r.Policy.DefaultBranch)
+	return nil
 }
 
 func (r *Runner) method() string {

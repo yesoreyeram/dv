@@ -24,6 +24,12 @@ updates:
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
     groups:
+      # NFR-MAINT-008 AC5: @ui-sdk/react peers on the matching @ui-sdk/core, so both move
+      # in one PR (separate PRs #42/#43 left an unmet peer). Any update type: they are
+      # pre-releases. Listed first so these packages do not fall into web-prod.
+      ui-sdk:
+        patterns:
+          - "@ui-sdk/*"
       web-dev:
         dependency-type: development
         update-types: [minor, patch]

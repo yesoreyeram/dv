@@ -27,6 +27,12 @@ type fakeGitHub struct {
 	mergeBody  map[string]any
 	mergeCalls []map[string]string
 	authOK     bool
+
+	behindBy      any // behind_by in the compare answer (nil omits it)
+	compareCode   int
+	compareCalls  int
+	dispatchCode  int
+	dispatchCalls []string // "<workflow>@<ref>"
 }
 
 func newFake() *fakeGitHub {
@@ -43,6 +49,10 @@ func newFake() *fakeGitHub {
 		mergeCode: 200,
 		mergeBody: map[string]any{"merged": true, "message": "Pull Request successfully merged"},
 		authOK:    true,
+
+		behindBy:     0,
+		compareCode:  200,
+		dispatchCode: 204,
 	}
 }
 
@@ -68,6 +78,25 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.mergeCalls = append(f.mergeCalls, body)
 		w.WriteHeader(f.mergeCode)
 		_ = json.NewEncoder(w).Encode(f.mergeBody)
+	case r.Method == http.MethodGet && r.URL.Path == "/repos/yesoreyeram/dv/compare/main...abc":
+		f.compareCalls++
+		w.WriteHeader(f.compareCode)
+		body := map[string]any{"status": "ahead", "ahead_by": 1}
+		if f.compareCode != 200 {
+			body = map[string]any{"message": "Server Error"}
+		} else if f.behindBy != nil {
+			body["behind_by"] = f.behindBy
+		}
+		_ = json.NewEncoder(w).Encode(body)
+	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/repos/yesoreyeram/dv/actions/workflows/"):
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		wf := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/repos/yesoreyeram/dv/actions/workflows/"), "/dispatches")
+		f.dispatchCalls = append(f.dispatchCalls, wf+"@"+body["ref"])
+		w.WriteHeader(f.dispatchCode)
+		if f.dispatchCode != 204 {
+			_, _ = io.WriteString(w, `{"message":"Resource not accessible by integration"}`)
+		}
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"message":"Not Found"}`)
@@ -321,5 +350,110 @@ func TestRunInProgressWithoutCompletedAtSkips(t *testing.T) {
 	}
 	if out[0].Merged || len(f.mergeCalls) != 0 || !strings.Contains(logs.String(), "is in_progress") {
 		t.Fatalf("run without completed_at must stay pending: %+v %s", out, logs)
+	}
+}
+
+// NFR-MAINT-006 AC8: a green PR whose branch lacks commits of main is not merged.
+func TestRunBehindBaseSkipsWithoutMerge(t *testing.T) {
+	f := newFake()
+	f.behindBy = 2
+	r, logs := runner(t, f)
+	r.DispatchWorkflow = "ci.yml"
+	out, err := r.Run(context.Background(), event(7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out) != 1 || out[0].Merged || !strings.Contains(out[0].Decision.Reason, "2 commits behind") {
+		t.Fatalf("want skip naming the count, got %+v", out)
+	}
+	if len(f.mergeCalls) != 0 || len(f.dispatchCalls) != 0 {
+		t.Fatalf("no merge and no dispatch expected: %+v %+v", f.mergeCalls, f.dispatchCalls)
+	}
+	if !strings.Contains(logs.String(), "behind") {
+		t.Fatalf("skip reason must be logged: %s", logs)
+	}
+}
+
+func TestRunBehindUnknownRefusesToDecide(t *testing.T) {
+	for name, mutate := range map[string]func(*fakeGitHub){
+		"compare error":     func(f *fakeGitHub) { f.compareCode = 500 },
+		"missing behind_by": func(f *fakeGitHub) { f.behindBy = nil },
+		"negative":          func(f *fakeGitHub) { f.behindBy = -1 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake()
+			mutate(f)
+			r, _ := runner(t, f)
+			if _, err := r.Run(context.Background(), event(7)); err == nil {
+				t.Fatal("want error")
+			}
+			if len(f.mergeCalls) != 0 {
+				t.Fatal("must not merge without knowing the branch is up to date")
+			}
+		})
+	}
+}
+
+func TestRunComparesOnlyWhenOtherRulesPass(t *testing.T) {
+	f := newFake()
+	f.pr["draft"] = true
+	r, _ := runner(t, f)
+	if _, err := r.Run(context.Background(), event(7)); err != nil {
+		t.Fatal(err)
+	}
+	if f.compareCalls != 0 {
+		t.Fatalf("compare called %d times for a skipped PR", f.compareCalls)
+	}
+}
+
+// NFR-MAINT-006 AC9: merges made with the workflow token start no workflows, so the
+// bot starts CI on the default branch itself.
+func TestRunDispatchesCIAfterMerge(t *testing.T) {
+	f := newFake()
+	r, logs := runner(t, f)
+	r.DispatchWorkflow = "ci.yml"
+	out, err := r.Run(context.Background(), event(7))
+	if err != nil || len(out) != 1 || !out[0].Merged {
+		t.Fatalf("want merged, got %+v %v", out, err)
+	}
+	if len(f.dispatchCalls) != 1 || f.dispatchCalls[0] != "ci.yml@main" {
+		t.Fatalf("dispatches = %v", f.dispatchCalls)
+	}
+	if !strings.Contains(logs.String(), "started workflow") {
+		t.Fatalf("dispatch must be logged: %s", logs)
+	}
+}
+
+func TestRunDispatchFailureIsReportedAfterMerge(t *testing.T) {
+	f := newFake()
+	f.dispatchCode = 403
+	r, logs := runner(t, f)
+	r.DispatchWorkflow = "ci.yml"
+	out, err := r.Run(context.Background(), event(7))
+	if err == nil || !strings.Contains(err.Error(), "could not start ci.yml on main") {
+		t.Fatalf("want dispatch error, got %v", err)
+	}
+	if len(out) != 1 || !out[0].Merged {
+		t.Fatalf("the merge that happened must still be reported: %+v", out)
+	}
+	if strings.Contains(err.Error(), secretToken) || strings.Contains(logs.String(), secretToken) {
+		t.Fatal("token leaked")
+	}
+}
+
+func TestRunNoDispatchWhenDisabledOrDryRun(t *testing.T) {
+	f := newFake()
+	r, _ := runner(t, f)
+	if _, err := r.Run(context.Background(), event(7)); err != nil {
+		t.Fatal(err)
+	}
+	f2 := newFake()
+	r2, _ := runner(t, f2)
+	r2.DispatchWorkflow, r2.DryRun = "ci.yml", true
+	if _, err := r2.Run(context.Background(), event(7)); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.dispatchCalls)+len(f2.dispatchCalls) != 0 {
+		t.Fatalf("unexpected dispatch: %v %v", f.dispatchCalls, f2.dispatchCalls)
 	}
 }

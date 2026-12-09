@@ -38,3 +38,42 @@ Sources: GitHub Docs "Using the REST API to interact with checks", "About status
 GitHub changelog "Automatically marking old incomplete check runs as stale" (2020-02-03);
 Microsoft devblogs "Announcing TypeScript 7.0"; typescript-eslint issue #10940; npm
 metadata for typescript-eslint 8.74.0.
+
+## Merge skew: green PRs that break `main` together (2026-12-09)
+
+What happened: Dependabot opened #40 (web-dev group), #41 (web-prod group) and #42
+(`@ui-sdk/react`, a pre-release, so outside the minor/patch groups) against the same
+`main`. Each was green and the bot merged all three within a minute. Each PR added the
+same `'@babel/code-frame@7.29.17'` snapshot to `pnpm-lock.yaml`; git's merge found no
+conflict because the surrounding lines differed, so `main` ended up with the entry three
+times. `pnpm install --frozen-lockfile` now fails with `ERR_PNPM_BROKEN_LOCKFILE …
+duplicated mapping key`, Dependabot reports "can't parse your pnpm-lock.yaml" on #43, and
+every new PR would go red. #42 also bumped `@ui-sdk/react` to beta.24 while
+`@ui-sdk/core` stayed on beta.23, below react's peer range `^0.1.0-beta.24`.
+
+Nobody noticed because merges made with the workflow `GITHUB_TOKEN` do not start new
+workflow runs (GitHub's guard against recursion; `workflow_dispatch` and
+`repository_dispatch` are the exceptions), so the `push` CI on `main` never ran after
+any bot merge since 2026-11-25.
+
+How other tools handle it:
+
+| Tool | Rule | Cost |
+| --- | --- | --- |
+| GitHub branch protection "Require branches to be up to date before merging" | Head must contain the base head | PRs wait for an update; native auto-merge then merges |
+| GitHub merge queue | Tests the PR on top of `main` plus the PRs ahead of it | Organisation-owned repositories only; not available for this user-owned repo |
+| bors-ng / Homu ("not rocket science rule") | Test the merge result, then fast-forward | Needs a hosted bot with its own token |
+| Mergify / Kodiak | Update the branch, wait for CI, merge | Their app token triggers CI; `GITHUB_TOKEN` updates would not |
+| Renovate | `rebaseWhen: behind-base-branch` | Renovate-managed PRs only |
+
+Choice (NFR-MAINT-006 AC8/AC9): the bot merges only a head that is not behind the
+default branch, using the compare API, and after a merge dispatches `CI` on `main` with
+`workflow_dispatch`. Updating behind branches from the bot is not done, because a push
+with `GITHUB_TOKEN` would not start CI on the PR; Dependabot rebases its own PRs when
+the base changes (it tried to on #43), and the scheduled agent rebases its own. The
+`@ui-sdk/*` packages get their own Dependabot group so they cannot drift (NFR-MAINT-008
+AC5).
+
+Sources: GitHub Docs, [Triggering a workflow from a workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow),
+[GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token);
+pnpm issue on duplicate lockfile entries ([pnpm#8015](https://github.com/pnpm/pnpm/issues/8015)).

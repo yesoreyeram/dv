@@ -33,6 +33,21 @@ func TestConfigFrom(t *testing.T) {
 	if err != nil || r.API != "http://x" || r.Policy.DefaultBranch != "trunk" || r.MergeMethod != "merge" || !r.DryRun {
 		t.Fatalf("overrides: %+v %v", r, err)
 	}
+	if d, _ := configFrom(env(ok)); d.DispatchWorkflow != "ci.yml" {
+		t.Fatalf("dispatch default: %q", d.DispatchWorkflow)
+	}
+	for v, want := range map[string]string{"none": "", "build.yaml": "build.yaml"} {
+		m := map[string]string{"GITHUB_REPOSITORY": "o/r", "DV_AUTOMERGE_AUTHORS": "a", "DV_AUTOMERGE_DISPATCH": v}
+		if d, err := configFrom(env(m)); err != nil || d.DispatchWorkflow != want {
+			t.Fatalf("dispatch %q: %+v %v", v, d, err)
+		}
+	}
+	for _, bad := range []string{"../x.yml", "ci", "a/b.yml", "ci.yml?x=1"} {
+		m := map[string]string{"GITHUB_REPOSITORY": "o/r", "DV_AUTOMERGE_AUTHORS": "a", "DV_AUTOMERGE_DISPATCH": bad}
+		if _, err := configFrom(env(m)); err == nil || !strings.Contains(err.Error(), "DV_AUTOMERGE_DISPATCH") {
+			t.Errorf("dispatch %q: want error, got %v", bad, err)
+		}
+	}
 }
 
 func TestRunWithEventFile(t *testing.T) {

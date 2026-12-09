@@ -39,6 +39,9 @@ type PullRequest struct {
 	BaseRef   string
 	Labels    []string
 	Mergeable *bool // nil while GitHub has not computed it
+	// BehindBy is how many default-branch commits the head does not contain
+	// (NFR-MAINT-006 AC8); 0 when the head is up to date.
+	BehindBy int
 }
 
 // CheckRun is one check on the head commit.
@@ -68,7 +71,7 @@ func skip(format string, a ...any) Decision {
 	return Decision{Reason: fmt.Sprintf(format, a...)}
 }
 
-// Decide applies every rule of NFR-MAINT-006 AC1/AC2 and returns the first one that
+// Decide applies every rule of NFR-MAINT-006 AC1/AC2/AC8 and returns the first one that
 // fails, or a merge decision pinned to the verified head commit.
 func Decide(p Policy, run Run, pr PullRequest, checks []CheckRun) Decision {
 	switch {
@@ -97,6 +100,10 @@ func Decide(p Policy, run Run, pr PullRequest, checks []CheckRun) Decision {
 	}
 	if pr.Mergeable != nil && !*pr.Mergeable {
 		return skip("pull request has a merge conflict")
+	}
+	if pr.BehindBy > 0 {
+		return skip("branch is %d commits behind %q: CI did not test it with the current %s; update the branch and let CI run again",
+			pr.BehindBy, p.DefaultBranch, p.DefaultBranch)
 	}
 	if len(checks) == 0 {
 		return skip("no check runs on %s", pr.HeadSHA)
