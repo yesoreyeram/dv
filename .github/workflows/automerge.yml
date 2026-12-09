@@ -23,8 +23,12 @@ on:
 
 permissions: {}
 
+# One merge decision at a time for the whole repository (NFR-MAINT-006 AC8): GitHub's merge
+# API pins only the head SHA, so two PRs deciding in parallel could both see "not behind
+# main" and both merge. Never cancel a decision in progress. A pending run replaced by a
+# newer one only delays that PR to its next CI run.
 concurrency:
-  group: automerge-${{ github.event.workflow_run.head_sha }}
+  group: automerge-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:

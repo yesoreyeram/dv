@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -54,6 +56,7 @@ type mergeWorld struct {
 	mu            sync.Mutex
 	mergeCalls    int
 	dispatches    []string
+	concurrency   automerge.Concurrency
 }
 
 func initializeAutomergeScenario(sc *godog.ScenarioContext) {
@@ -139,6 +142,31 @@ func initializeAutomergeScenario(sc *godog.ScenarioContext) {
 	sc.Step(`^no workflow was dispatched$`, func() error {
 		if len(w.dispatches) != 0 {
 			return fmt.Errorf("unexpected dispatches %v", w.dispatches)
+		}
+		return nil
+	})
+
+	sc.Step(`^the merge workflow "([^"]*)"$`, func(path string) error {
+		b, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(path)))
+		if err != nil {
+			return err
+		}
+		c, found := automerge.WorkflowConcurrency(b)
+		if !found {
+			return fmt.Errorf("%s has no top-level concurrency block", path)
+		}
+		w.concurrency = c
+		return nil
+	})
+	sc.Step(`^its concurrency group is the same for every pull request$`, func() error {
+		if c := w.concurrency; c.Group == "" || !(automerge.Concurrency{Group: c.Group, CancelInProgress: "false"}).SerializedAcrossPRs() {
+			return fmt.Errorf("concurrency group %q depends on the triggering run", c.Group)
+		}
+		return nil
+	})
+	sc.Step(`^it never cancels a merge decision in progress$`, func() error {
+		if w.concurrency.CancelInProgress != "false" {
+			return fmt.Errorf("cancel-in-progress is %q, want false", w.concurrency.CancelInProgress)
 		}
 		return nil
 	})
