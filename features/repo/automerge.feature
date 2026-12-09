@@ -113,3 +113,10 @@ Feature: Merge a pull request automatically once CI is green (NFR-MAINT-006)
     When the merge bot runs against GitHub
     Then the pull request is merged
     And the bot reports an error
+
+  # NFR-MAINT-006 AC8: compare-then-merge is not atomic on GitHub, so two PRs that finish CI
+  # together must not both pass the "not behind" check (Codex review on #44).
+  Scenario: Merge decisions run one at a time for the whole repository
+    Given the merge workflow ".github/workflows/automerge.yml"
+    Then its concurrency group is the same for every pull request
+    And it never cancels a merge decision in progress
