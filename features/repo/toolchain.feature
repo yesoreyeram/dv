@@ -84,3 +84,24 @@ Feature: One toolchain, declared once and on supported lines (NFR-MAINT-007, NFR
     When the toolchain check runs
     Then the toolchain check passes
     And the toolchain check output mentions "typescript {typescript} (majors held for typescript-eslint)"
+
+  # NFR-MAINT-008 AC5: @ui-sdk/react declares a peer range on the matching @ui-sdk/core,
+  # and separate update PRs (#42, #43) left main with an unmet peer.
+  Scenario Outline: The UI SDK packages move together
+    Given a copy of the repository's toolchain declarations
+    And in "<file>" the text '<from>' is replaced with '<to>'
+    When the toolchain check runs
+    Then the toolchain check fails
+    And the toolchain check output mentions "<message>"
+
+    Examples:
+      | file                   | from                                  | to                            | message                             |
+      | web/package.json       | "@ui-sdk/core": "{ui-sdk/core}"       | "@ui-sdk/core": "0.0.1"       | @ui-sdk/core (web/package.json)     |
+      | web/package.json       | "@ui-sdk/react": "{ui-sdk/react}"     | "@ui-sdk/react": "0.0.1"      | @ui-sdk/core (web/package.json)     |
+      | .github/dependabot.yml | - "@ui-sdk/*"                         | - "@other/*"                  | must group @ui-sdk/* in one PR      |
+
+  Scenario: The repository pins one UI SDK version
+    Given a copy of the repository's toolchain declarations
+    When the toolchain check runs
+    Then the toolchain check passes
+    And the toolchain check output mentions "ui-sdk {ui-sdk/react}"
