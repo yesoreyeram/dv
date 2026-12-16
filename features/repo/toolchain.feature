@@ -104,6 +104,42 @@ Feature: One toolchain, declared once and on supported lines (NFR-MAINT-007, NFR
       | .github/dependabot.yml | exclude-patterns: ["@ui-sdk/*"] # web-dev  | exclude-patterns: []      | web-dev must exclude @ui-sdk/*      |
       | .github/dependabot.yml | exclude-patterns: ["@ui-sdk/*"] # web-prod | exclude-patterns: []      | web-prod must exclude @ui-sdk/*     |
 
+  # The exclusion may be written as a YAML block list, with the dash indented or level with
+  # the key, and other keys may use block lists too; equivalent layouts must pass.
+  Scenario: A block-list exclusion with an indented dash still counts
+    Given a copy of the repository's toolchain declarations
+    And in ".github/dependabot.yml" the text '        exclude-patterns: ["@ui-sdk/*"] # web-dev' is replaced with:
+      """
+              update-types:
+                - minor
+              exclude-patterns:
+                - "@ui-sdk/*"
+      """
+    When the toolchain check runs
+    Then the toolchain check passes
+
+  Scenario: A block-list exclusion with the dash level with the key still counts
+    Given a copy of the repository's toolchain declarations
+    And in ".github/dependabot.yml" the text '        exclude-patterns: ["@ui-sdk/*"] # web-prod' is replaced with:
+      """
+              exclude-patterns:
+              - '@ui-sdk/*'
+      """
+    When the toolchain check runs
+    Then the toolchain check passes
+
+  Scenario: A block-list exclusion of another package does not count
+    Given a copy of the repository's toolchain declarations
+    And in ".github/dependabot.yml" the text '        exclude-patterns: ["@ui-sdk/*"] # web-prod' is replaced with:
+      """
+              exclude-patterns:
+                - "@other/*"
+              patterns-note: "@ui-sdk/*"
+      """
+    When the toolchain check runs
+    Then the toolchain check fails
+    And the toolchain check output mentions "web-prod must exclude @ui-sdk/*"
+
   Scenario: The repository pins one UI SDK version
     Given a copy of the repository's toolchain declarations
     When the toolchain check runs

@@ -77,12 +77,24 @@ if ! awk '
 fi
 # Dependabot ranks a group with dependency-type above the pattern-only ui-sdk group, so the
 # typed npm groups must exclude @ui-sdk/* or the packages leave the ui-sdk group (#48, #49).
+# Group bounds follow indentation, and the exclusion may be a flow list
+# (exclude-patterns: ["@ui-sdk/*"]) or a block list (- "@ui-sdk/*" lines under the key).
 for grp in web-dev web-prod; do
   if ! awk -v grp="$grp" '
-    $0 ~ "^[[:space:]]+" grp ":[[:space:]]*$" { g = 1; next }
-    g && /^[[:space:]]+[a-z-]+:[[:space:]]*$/ { g = 0 }
-    g && /^[[:space:]]*-[[:space:]]/ { next }
-    g && /^[[:space:]]+exclude-patterns:[[:space:]]*\[[^]]*"@ui-sdk\/\*"[^]]*\]/ { found = 1 }
+    function indent(l) { match(l, /^[[:space:]]*/); return RLENGTH }
+    /^[[:space:]]*(#.*)?$/ { next }
+    {
+      ind = indent($0)
+      if (g && ind <= gind) { g = 0 }
+      if (k && (ind < kind || (ind == kind && $0 !~ /^[[:space:]]*-/))) { k = 0 }
+    }
+    $0 ~ "^[[:space:]]+" grp ":[[:space:]]*(#.*)?$" { g = 1; gind = ind; next }
+    g && /^[[:space:]]+exclude-patterns:/ {
+      if ($0 ~ /\[[^]]*["\047]?@ui-sdk\/\*["\047]?[^]]*\]/) { found = 1 }
+      else { k = 1; kind = ind }
+      next
+    }
+    g && k && /^[[:space:]]*-[[:space:]]*["\047]?@ui-sdk\/\*["\047]?[[:space:]]*(#.*)?$/ { found = 1 }
     END { exit !found }' .github/dependabot.yml; then
     echo "toolchain mismatch: .github/dependabot.yml group ${grp} must exclude @ui-sdk/* (exclude-patterns) so the ui-sdk group applies"; fail=1
   fi
