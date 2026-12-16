@@ -86,7 +86,9 @@ Feature: One toolchain, declared once and on supported lines (NFR-MAINT-007, NFR
     And the toolchain check output mentions "typescript {typescript} (majors held for typescript-eslint)"
 
   # NFR-MAINT-008 AC5: @ui-sdk/react declares a peer range on the matching @ui-sdk/core,
-  # and separate update PRs (#42, #43) left main with an unmet peer.
+  # and separate update PRs (#42, #43) left main with an unmet peer. Dependabot ranks a group
+  # with dependency-type above a pattern-only group, so web-dev and web-prod must exclude the
+  # UI SDK packages or they leave the ui-sdk group again (#48, #49).
   Scenario Outline: The UI SDK packages move together
     Given a copy of the repository's toolchain declarations
     And in "<file>" the text '<from>' is replaced with '<to>'
@@ -99,6 +101,8 @@ Feature: One toolchain, declared once and on supported lines (NFR-MAINT-007, NFR
       | web/package.json       | "@ui-sdk/core": "{ui-sdk/core}"       | "@ui-sdk/core": "0.0.1"       | @ui-sdk/core (web/package.json)     |
       | web/package.json       | "@ui-sdk/react": "{ui-sdk/react}"     | "@ui-sdk/react": "0.0.1"      | @ui-sdk/core (web/package.json)     |
       | .github/dependabot.yml | - "@ui-sdk/*"                         | - "@other/*"                  | must group @ui-sdk/* in one PR      |
+      | .github/dependabot.yml | exclude-patterns: ["@ui-sdk/*"] # web-dev  | exclude-patterns: []      | web-dev must exclude @ui-sdk/*      |
+      | .github/dependabot.yml | exclude-patterns: ["@ui-sdk/*"] # web-prod | exclude-patterns: []      | web-prod must exclude @ui-sdk/*     |
 
   Scenario: The repository pins one UI SDK version
     Given a copy of the repository's toolchain declarations
