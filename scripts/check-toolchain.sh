@@ -75,6 +75,18 @@ if ! awk '
   END { exit !found }' .github/dependabot.yml; then
   echo "toolchain mismatch: .github/dependabot.yml must group @ui-sdk/* in one PR (ui-sdk group)"; fail=1
 fi
+# Dependabot ranks a group with dependency-type above the pattern-only ui-sdk group, so the
+# typed npm groups must exclude @ui-sdk/* or the packages leave the ui-sdk group (#48, #49).
+for grp in web-dev web-prod; do
+  if ! awk -v grp="$grp" '
+    $0 ~ "^[[:space:]]+" grp ":[[:space:]]*$" { g = 1; next }
+    g && /^[[:space:]]+[a-z-]+:[[:space:]]*$/ { g = 0 }
+    g && /^[[:space:]]*-[[:space:]]/ { next }
+    g && /^[[:space:]]+exclude-patterns:[[:space:]]*\[[^]]*"@ui-sdk\/\*"[^]]*\]/ { found = 1 }
+    END { exit !found }' .github/dependabot.yml; then
+    echo "toolchain mismatch: .github/dependabot.yml group ${grp} must exclude @ui-sdk/* (exclude-patterns) so the ui-sdk group applies"; fail=1
+  fi
+done
 
 if (( ${node_mise%%.*} % 2 != 0 )); then echo "node ${node_mise} is not an LTS (even) major"; fail=1; fi
 if (( fail == 0 )); then echo "toolchain pins consistent: go ${go_mise}, node ${node_mise}, pnpm ${pnpm_mise}, golangci-lint ${lint_mise}, typescript ${ts_web} (majors held for typescript-eslint), ui-sdk ${uisdk_react}"; fi
