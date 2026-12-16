@@ -103,15 +103,18 @@ Feature: One toolchain, declared once and on supported lines (NFR-MAINT-007, NFR
       | .github/dependabot.yml | - "@ui-sdk/*"                         | - "@other/*"                  | must group @ui-sdk/* in one PR      |
       | .github/dependabot.yml | exclude-patterns: ["@ui-sdk/*"] # web-dev  | exclude-patterns: []      | web-dev must exclude @ui-sdk/*      |
       | .github/dependabot.yml | exclude-patterns: ["@ui-sdk/*"] # web-prod | exclude-patterns: []      | web-prod must exclude @ui-sdk/*     |
+      | .github/dependabot.yml | exclude-patterns: ["@ui-sdk/*"] # web-prod | exclude-patterns: [] # ["@ui-sdk/*"] | web-prod must exclude @ui-sdk/* |
+      | .github/dependabot.yml | exclude-patterns: ["@ui-sdk/*"] # web-dev  | exclude-patterns: ["@ui-sdk/*-extra"] | web-dev must exclude @ui-sdk/*  |
 
   # The exclusion may be written as a YAML block list, with the dash indented or level with
-  # the key, and other keys may use block lists too; equivalent layouts must pass.
+  # the key, and other keys (here patterns: ["*"], which matches every package) may use block
+  # lists too; equivalent layouts must pass. Only whole list elements count, never comments.
   Scenario: A block-list exclusion with an indented dash still counts
     Given a copy of the repository's toolchain declarations
     And in ".github/dependabot.yml" the text '        exclude-patterns: ["@ui-sdk/*"] # web-dev' is replaced with:
       """
-              update-types:
-                - minor
+              patterns:
+                - "*"
               exclude-patterns:
                 - "@ui-sdk/*"
       """
@@ -133,8 +136,9 @@ Feature: One toolchain, declared once and on supported lines (NFR-MAINT-007, NFR
     And in ".github/dependabot.yml" the text '        exclude-patterns: ["@ui-sdk/*"] # web-prod' is replaced with:
       """
               exclude-patterns:
+                - "@ui-sdk/*-extra"
                 - "@other/*"
-              patterns-note: "@ui-sdk/*"
+                # - "@ui-sdk/*"
       """
     When the toolchain check runs
     Then the toolchain check fails

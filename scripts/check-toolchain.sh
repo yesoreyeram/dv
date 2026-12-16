@@ -90,8 +90,15 @@ for grp in web-dev web-prod; do
     }
     $0 ~ "^[[:space:]]+" grp ":[[:space:]]*(#.*)?$" { g = 1; gind = ind; next }
     g && /^[[:space:]]+exclude-patterns:/ {
-      if ($0 ~ /\[[^]]*["\047]?@ui-sdk\/\*["\047]?[^]]*\]/) { found = 1 }
-      else { k = 1; kind = ind }
+      # Compare whole list elements of the value, never text in a trailing comment.
+      v = $0; sub(/^[[:space:]]+exclude-patterns:[[:space:]]*/, "", v)
+      if (v ~ /^\[/ && (e = index(v, "]")) > 0) {
+        n = split(substr(v, 2, e - 2), items, ",")
+        for (i = 1; i <= n; i++) {
+          x = items[i]; gsub(/^[[:space:]]+|[[:space:]]+$/, "", x); gsub(/^["\047]|["\047]$/, "", x)
+          if (x == "@ui-sdk/*") { found = 1 }
+        }
+      } else if (v ~ /^(#.*)?$/) { k = 1; kind = ind }
       next
     }
     g && k && /^[[:space:]]*-[[:space:]]*["\047]?@ui-sdk\/\*["\047]?[[:space:]]*(#.*)?$/ { found = 1 }
