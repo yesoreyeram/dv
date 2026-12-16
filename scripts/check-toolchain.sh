@@ -75,6 +75,37 @@ if ! awk '
   END { exit !found }' .github/dependabot.yml; then
   echo "toolchain mismatch: .github/dependabot.yml must group @ui-sdk/* in one PR (ui-sdk group)"; fail=1
 fi
+# Dependabot ranks a group with dependency-type above the pattern-only ui-sdk group, so the
+# typed npm groups must exclude @ui-sdk/* or the packages leave the ui-sdk group (#48, #49).
+# Group bounds follow indentation, and the exclusion may be a flow list
+# (exclude-patterns: ["@ui-sdk/*"]) or a block list (- "@ui-sdk/*" lines under the key).
+for grp in web-dev web-prod; do
+  if ! awk -v grp="$grp" '
+    function indent(l) { match(l, /^[[:space:]]*/); return RLENGTH }
+    /^[[:space:]]*(#.*)?$/ { next }
+    {
+      ind = indent($0)
+      if (g && ind <= gind) { g = 0 }
+      if (k && (ind < kind || (ind == kind && $0 !~ /^[[:space:]]*-/))) { k = 0 }
+    }
+    $0 ~ "^[[:space:]]+" grp ":[[:space:]]*(#.*)?$" { g = 1; gind = ind; next }
+    g && /^[[:space:]]+exclude-patterns:/ {
+      # Compare whole list elements of the value, never text in a trailing comment.
+      v = $0; sub(/^[[:space:]]+exclude-patterns:[[:space:]]*/, "", v)
+      if (v ~ /^\[/ && (e = index(v, "]")) > 0) {
+        n = split(substr(v, 2, e - 2), items, ",")
+        for (i = 1; i <= n; i++) {
+          x = items[i]; gsub(/^[[:space:]]+|[[:space:]]+$/, "", x); gsub(/^["\047]|["\047]$/, "", x)
+          if (x == "@ui-sdk/*") { found = 1 }
+        }
+      } else if (v ~ /^(#.*)?$/) { k = 1; kind = ind }
+      next
+    }
+    g && k && /^[[:space:]]*-[[:space:]]*["\047]?@ui-sdk\/\*["\047]?[[:space:]]*(#.*)?$/ { found = 1 }
+    END { exit !found }' .github/dependabot.yml; then
+    echo "toolchain mismatch: .github/dependabot.yml group ${grp} must exclude @ui-sdk/* (exclude-patterns) so the ui-sdk group applies"; fail=1
+  fi
+done
 
 if (( ${node_mise%%.*} % 2 != 0 )); then echo "node ${node_mise} is not an LTS (even) major"; fail=1; fi
 if (( fail == 0 )); then echo "toolchain pins consistent: go ${go_mise}, node ${node_mise}, pnpm ${pnpm_mise}, golangci-lint ${lint_mise}, typescript ${ts_web} (majors held for typescript-eslint), ui-sdk ${uisdk_react}"; fi

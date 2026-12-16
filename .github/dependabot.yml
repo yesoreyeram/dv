@@ -26,16 +26,21 @@ updates:
     groups:
       # NFR-MAINT-008 AC5: @ui-sdk/react peers on the matching @ui-sdk/core, so both move
       # in one PR (separate PRs #42/#43 left an unmet peer). Any update type: they are
-      # pre-releases. Listed first so these packages do not fall into web-prod.
+      # pre-releases. Dependabot does not use the first matching group: it ranks a group
+      # with dependency-type above a pattern-only one ("belongs to more specific group
+      # 'web-prod'", #48/#49), so web-dev and web-prod exclude the packages explicitly.
+      # scripts/check-toolchain.sh fails if either exclusion is removed.
       ui-sdk:
         patterns:
           - "@ui-sdk/*"
       web-dev:
         dependency-type: development
         update-types: [minor, patch]
+        exclude-patterns: ["@ui-sdk/*"] # web-dev
       web-prod:
         dependency-type: production
         update-types: [minor, patch]
+        exclude-patterns: ["@ui-sdk/*"] # web-prod
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }

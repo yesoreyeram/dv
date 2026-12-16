@@ -86,6 +86,24 @@ func initializeToolchainScenario(sc *godog.ScenarioContext) {
 		return os.WriteFile(p, bytes.ReplaceAll(b, []byte(from), []byte(to)), 0o600)
 	})
 
+	// Multi-line replacement for YAML layouts a one-line table cell cannot express.
+	sc.Step(`^in "([^"]*)" the text '([^']*)' is replaced with:$`, func(file, from string, to *godog.DocString) error {
+		vars, err := w.pins()
+		if err != nil {
+			return err
+		}
+		from = expand(from, vars)
+		p := filepath.Join(w.dir, file)
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		if !bytes.Contains(b, []byte(from)) {
+			return fmt.Errorf("%s does not contain %q, so the scenario would test nothing", file, from)
+		}
+		return os.WriteFile(p, bytes.ReplaceAll(b, []byte(from), []byte(expand(to.Content, vars))), 0o600)
+	})
+
 	sc.Step(`^the toolchain check runs$`, func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
